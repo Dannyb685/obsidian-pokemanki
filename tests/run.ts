@@ -5,10 +5,13 @@
 import { computePokemon, isShiny, levelFromIntervals } from "../src/compute";
 import { classifyChange, levelChangeMessage } from "../src/messages";
 import {
+	GENERATION_PRESETS,
 	buildSpeciesPool,
+	detectGenerationPreset,
 	generationFiles,
 	randomSpeciesForTier,
 	rowForSpecies,
+	speciesRetiredBy,
 	tierForCardCount,
 } from "../src/species";
 import {
@@ -594,6 +597,106 @@ equal(
 	countCardUnits("Q::A\n> [!sr|card-metadata]\n> !2021-08-11,6,270", cardConfig),
 	1,
 );
+
+section("Generation presets");
+{
+	const flagsOf = (preset: keyof typeof GENERATION_PRESETS) => GENERATION_PRESETS[preset];
+
+	equal(
+		"gen 1-2 turns off gen 4 evolutions too",
+		JSON.stringify(flagsOf("gen1-2")),
+		JSON.stringify({
+			gen2: true,
+			gen3: false,
+			gen4: false,
+			gen5: false,
+			gen4Evolutions: false,
+		}),
+	);
+	equal(
+		"gen 1-4 brings the gen 4 evolutions with it",
+		flagsOf("gen1-4").gen4Evolutions,
+		true,
+	);
+
+	// Round-trip: applying a preset must be detected as that same preset.
+	for (const preset of Object.keys(GENERATION_PRESETS) as Array<
+		keyof typeof GENERATION_PRESETS
+	>) {
+		equal(
+			`${preset} round-trips through detection`,
+			detectGenerationPreset({ ...DEFAULT_SETTINGS, ...GENERATION_PRESETS[preset] }),
+			preset,
+		);
+	}
+	equal(
+		"a mismatched combination reads as custom",
+		detectGenerationPreset({
+			...DEFAULT_SETTINGS,
+			gen2: false,
+			gen3: true,
+			gen4: false,
+			gen5: false,
+			gen4Evolutions: false,
+		}),
+		"custom",
+	);
+
+	// The whole point: no later-generation species can appear.
+	const later = buildSpeciesPool({ ...DEFAULT_SETTINGS, ...GENERATION_PRESETS.all });
+	const classic = buildSpeciesPool({ ...DEFAULT_SETTINGS, ...GENERATION_PRESETS["gen1-2"] });
+	const kanto = buildSpeciesPool({ ...DEFAULT_SETTINGS, ...GENERATION_PRESETS.gen1 });
+
+	check(
+		"gen 1-2 is a strict subset of everything",
+		[...classic.rowFor.keys()].every((name) => later.rowFor.has(name)),
+	);
+	check(
+		"gen 1 is a strict subset of gen 1-2",
+		[...kanto.rowFor.keys()].every((name) => classic.rowFor.has(name)),
+	);
+	check(
+		"narrowing actually removes species",
+		kanto.rowFor.size < classic.rowFor.size && classic.rowFor.size < later.rowFor.size,
+		`${kanto.rowFor.size} < ${classic.rowFor.size} < ${later.rowFor.size}`,
+	);
+
+	// Species introduced after Johto must not survive into the classic pool.
+	const johtoOnly = ["Treecko", "Turtwig", "Snivy", "Magmortar", "Leafeon", "Magnezone"];
+	for (const name of johtoOnly) {
+		check(`${name} is absent from gen 1-2`, !classic.rowFor.has(name));
+		check(`${name} is present in the full pool`, later.rowFor.has(name));
+	}
+	for (const name of ["Bulbasaur", "Pikachu", "Chikorita", "Umbreon", "Tyranitar"]) {
+		check(`${name} survives in gen 1-2`, classic.rowFor.has(name));
+	}
+	check("Johto starters are gone from gen 1 only", !kanto.rowFor.has("Chikorita"));
+
+	// Every tier still has something to draw from, or assignment would fall back.
+	for (const tier of ["F", "E", "D", "C", "B", "A"]) {
+		check(
+			`gen 1-2 can still fill tier ${tier}`,
+			(classic.byTier[tier]?.length ?? 0) > 0,
+			`${classic.byTier[tier]?.length ?? 0} species`,
+		);
+	}
+
+	// Retiring is reported accurately.
+	equal(
+		"a gen 3 species is reported as retired by gen 1-2",
+		JSON.stringify(
+			speciesRetiredBy(["Treecko", "Pikachu"], DEFAULT_SETTINGS, GENERATION_PRESETS["gen1-2"]),
+		),
+		JSON.stringify(["Treecko"]),
+	);
+	equal(
+		"nothing is retired when widening",
+		JSON.stringify(
+			speciesRetiredBy(["Treecko", "Pikachu"], DEFAULT_SETTINGS, GENERATION_PRESETS.all),
+		),
+		JSON.stringify([]),
+	);
+}
 
 section("Tag grouping gives every note exactly one home");
 {

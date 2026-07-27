@@ -55,6 +55,12 @@ Every note counts towards its **most specific** tag, so a note tagged
 orphaned — which is where this deliberately departs from Anki, since the
 original simply ignored cards sitting directly in a parent deck.
 
+If you want the classics only, the **Generations** setting has a preset for it:
+Gen 1–2 leaves 257 species in play and keeps Kanto and Johto intact, including
+Johto starters and the gen-2 Eevee lines, while excluding the gen-4 evolutions
+of earlier Pokémon (Magmortar, Leafeon, Magnezone and friends) since those are
+themselves generation 4.
+
 Below level 5 you have an egg, which hatches as you review. Above a species'
 evolution thresholds it evolves. Rarity tiers come from card count, defaulting
 to the original cutoffs of 100 / 250 / 500 / 750 / 1000 for tiers E / D / C / B / A —
@@ -166,10 +172,12 @@ the effect is a hue rotation on the normal one.
   settings and flashcard tags from that plugin so you only configure them once.
   Turn it off to set them by hand.
 - **Rarity** — the five card-count thresholds.
-- **Generations** — enable gens 2–5 and the gen-4 evolution lines, and choose X
-  or Y mega forms for Charizard and Mewtwo. Turning a generation off retires its
-  species; anything you own from it is replaced at the same rarity on the next
-  refresh.
+- **Generations** — pick a span from the preset list (Gen 1 only, Gen 1–2, Gen
+  1–3, Gen 1–4, or all five), or tune the individual toggles. Narrowing the
+  range retires the species outside it: anything you own is replaced by one of
+  the same rarity and keeps its level, nickname, held items and prestige, and
+  you're told how many before it happens. Also picks X or Y mega forms for
+  Charizard and Mewtwo.
 - **Sound and motion** — sound effects and volume, animations, full-screen
   cinematics, and the shiny rate.
 - **Behaviour** — automatic refresh and level-up notices.
@@ -225,7 +233,7 @@ Upstream bugs fixed along the way:
 
 ```bash
 npm install
-npm test        # 114 checks over the ported game logic, no Obsidian needed
+npm test        # 151 checks over the ported game logic, no Obsidian needed
 npm run build   # typecheck + production bundle
 npm run dev     # watching build
 npm run gen-data

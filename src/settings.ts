@@ -1,11 +1,26 @@
-import { App, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import { resetSetting } from "./actions";
+import { confirm } from "./modals";
+import {
+	GENERATION_PRESETS,
+	GENERATION_PRESET_LABELS,
+	GenerationPreset,
+	buildSpeciesPool,
+	detectGenerationPreset,
+	speciesRetiredBy,
+} from "./species";
 import { normalizeTag } from "./sr";
 import type { SrConfig } from "./srConfig";
-import { HUD_POSITION_LABELS, HudPosition } from "./types";
+import { HUD_POSITION_LABELS, HudPosition, PokemankiSettings } from "./types";
 import type PokemankiPlugin from "./main";
 
 const THRESHOLD_TIERS = ["E", "D", "C", "B", "A"] as const;
+
+/** How many distinct species the current generation span can produce. */
+function countSpecies(settings: PokemankiSettings): number {
+	const pool = buildSpeciesPool(settings);
+	return pool.rowFor.size;
+}
 
 /** One-line summary of what was picked up from the Spaced Repetition plugin. */
 function describeSr(sr: SrConfig): string {
@@ -320,9 +335,32 @@ export class PokemankiSettingTab extends PluginSettingTab {
 		containerEl.createEl("p", {
 			cls: "setting-item-description",
 			text:
-				"Turning a generation off retires its species. Any Pokémon you already have from a " +
-				"disabled generation is replaced with a new one of the same rarity on the next refresh.",
+				"Which Pokémon can turn up. Narrowing this retires the species outside the range: " +
+				"any you already have is replaced by one of the same rarity, keeping its level.",
 		});
+
+		const current = detectGenerationPreset(this.plugin.settings);
+		new Setting(containerEl)
+			.setName("Which generations")
+			.setDesc(
+				current === "custom"
+					? "Your toggles don't match a preset. Pick one to reset them, or keep tuning below."
+					: `${countSpecies(this.plugin.settings)} species can appear.`,
+			)
+			.addDropdown((dropdown) => {
+				// "Custom" is only offered while it is what you actually have.
+				const options: Partial<Record<GenerationPreset, string>> = {
+					...GENERATION_PRESET_LABELS,
+				};
+				if (current !== "custom") delete options.custom;
+				dropdown
+					.addOptions(options as Record<string, string>)
+					.setValue(current)
+					.onChange(async (value) => {
+						if (value === "custom") return;
+						await this.applyGenerationPreset(value as Exclude<GenerationPreset, "custom">);
+					});
+			});
 
 		const toggles: Array<[keyof typeof this.plugin.settings, string, string]> = [
 			["gen2", "Generation 2", "Johto species."],
@@ -361,6 +399,44 @@ export class PokemankiSettingTab extends PluginSettingTab {
 						await this.commit();
 					}),
 			);
+	}
+
+	/** Applies a generation span, saying up front what it will cost you. */
+	private async applyGenerationPreset(
+		preset: Exclude<GenerationPreset, "custom">,
+	): Promise<void> {
+		const flags = GENERATION_PRESETS[preset];
+		const owned = Object.values(this.plugin.settings.pokemon).map((mon) => mon.species);
+		const retired = speciesRetiredBy(owned, this.plugin.settings, flags);
+
+		if (retired.length) {
+			const names = [...new Set(retired)].sort();
+			const shown = names.slice(0, 6).join(", ");
+			const ok = await confirm(
+				this.app,
+				"Change generations?",
+				[
+					`${retired.length} of your Pokémon ${retired.length === 1 ? "is" : "are"} outside ${GENERATION_PRESET_LABELS[preset].toLowerCase()}: ${shown}${names.length > 6 ? `, and ${names.length - 6} more` : ""}.`,
+					"Each will be replaced by a new species of the same rarity and keep its level. Nicknames, held items and prestige are kept too.",
+				],
+				"Change anyway",
+			);
+			// Re-render either way, so the dropdown snaps back if you decline.
+			if (!ok) {
+				this.display();
+				return;
+			}
+		}
+
+		Object.assign(this.plugin.settings, flags);
+		this.plugin.rebuildPool();
+		await this.commit(true);
+
+		if (retired.length) {
+			new Notice(
+				`Pokemanki: ${retired.length} Pokémon replaced to fit ${GENERATION_PRESET_LABELS[preset].toLowerCase()}.`,
+			);
+		}
 	}
 
 	private addFeelSettings(containerEl: HTMLElement): void {

@@ -40,6 +40,65 @@ export function generationFiles(settings: PokemankiSettings): GenerationKey[] {
 	return files;
 }
 
+/** The generation toggles, as a group. */
+export type GenerationFlags = Pick<
+	PokemankiSettings,
+	"gen2" | "gen3" | "gen4" | "gen5" | "gen4Evolutions"
+>;
+
+export type GenerationPreset = "gen1" | "gen1-2" | "gen1-3" | "gen1-4" | "all" | "custom";
+
+/**
+ * Ready-made spans, so "just the classics" is one choice rather than four
+ * toggles. `gen4Evolutions` rides with generation 4 because the species it adds
+ * - Magmortar, Leafeon, Magnezone and friends - are themselves generation 4,
+ * even though they evolve from earlier lines.
+ */
+export const GENERATION_PRESETS: Record<
+	Exclude<GenerationPreset, "custom">,
+	GenerationFlags
+> = {
+	gen1: { gen2: false, gen3: false, gen4: false, gen5: false, gen4Evolutions: false },
+	"gen1-2": { gen2: true, gen3: false, gen4: false, gen5: false, gen4Evolutions: false },
+	"gen1-3": { gen2: true, gen3: true, gen4: false, gen5: false, gen4Evolutions: false },
+	"gen1-4": { gen2: true, gen3: true, gen4: true, gen5: false, gen4Evolutions: true },
+	all: { gen2: true, gen3: true, gen4: true, gen5: true, gen4Evolutions: true },
+};
+
+export const GENERATION_PRESET_LABELS: Record<GenerationPreset, string> = {
+	gen1: "Generation 1 only (Kanto)",
+	"gen1-2": "Generations 1–2 (Kanto and Johto)",
+	"gen1-3": "Generations 1–3 (through Hoenn)",
+	"gen1-4": "Generations 1–4 (through Sinnoh)",
+	all: "All generations (1–5)",
+	custom: "Custom",
+};
+
+/** Which preset the current toggles correspond to, or "custom". */
+export function detectGenerationPreset(flags: GenerationFlags): GenerationPreset {
+	for (const [preset, values] of Object.entries(GENERATION_PRESETS)) {
+		const matches = (Object.keys(values) as Array<keyof GenerationFlags>).every(
+			(key) => flags[key] === values[key],
+		);
+		if (matches) return preset as GenerationPreset;
+	}
+	return "custom";
+}
+
+/**
+ * Species you currently own that the given generation span no longer contains.
+ * They aren't lost - each is replaced by a new species of the same rarity on the
+ * next refresh, keeping its level - but it's worth saying so before it happens.
+ */
+export function speciesRetiredBy(
+	owned: string[],
+	settings: PokemankiSettings,
+	flags: GenerationFlags,
+): string[] {
+	const pool = buildSpeciesPool({ ...settings, ...flags });
+	return owned.filter((species) => !pool.rowFor.has(species));
+}
+
 /**
  * Level band during which each species is the active form. Port of
  * `pokemonLevelRangesFromCsv`; used by the trade generator to offer a species
