@@ -11,7 +11,13 @@ import {
 	rowForSpecies,
 	tierForCardCount,
 } from "../src/species";
-import { countCardUnits, scheduledIntervals } from "../src/sr";
+import {
+	assignmentTagsFor,
+	countCardUnits,
+	parseConfigFor,
+	scheduledIntervals,
+} from "../src/sr";
+import { UNAVAILABLE_SR_CONFIG, type SrConfig } from "../src/srConfig";
 import { generateTrades } from "../src/trades";
 import { DEFAULT_SETTINGS, DisplayMon, MonState, PokemankiSettings } from "../src/types";
 
@@ -520,7 +526,8 @@ equal(
 );
 
 section("Card counting");
-const cardSettings = settingsWith();
+const cardConfig = parseConfigFor(settingsWith(), UNAVAILABLE_SR_CONFIG);
+const cardSettings = cardConfig;
 equal("single-line card", countCardUnits("Capital of France::Paris", cardSettings), 1);
 equal(
 	"reversed card",
@@ -546,7 +553,7 @@ equal(
 	"cloze counting can be switched off",
 	countCardUnits(
 		"The ==mitochondria== is the powerhouse",
-		settingsWith({ countClozeCards: false }),
+		parseConfigFor(settingsWith({ countClozeCards: false }), UNAVAILABLE_SR_CONFIG),
 	),
 	0,
 );
@@ -570,6 +577,126 @@ equal(
 	countCardUnits("Q::A\n<!--SR:!2021-08-11,4,270-->", cardSettings),
 	1,
 );
+
+section("Callout scheduling (used when SR writes metadata as callouts)");
+equal(
+	"callout schedule is read",
+	JSON.stringify(scheduledIntervals("Q::A\n> [!sr|card-metadata]\n> !2021-08-11,6,270", true)),
+	JSON.stringify([6]),
+);
+equal(
+	"callout schedules are ignored when the format is off",
+	JSON.stringify(scheduledIntervals("> [!sr|card-metadata]\n> !2021-08-11,6,270", false)),
+	JSON.stringify([]),
+);
+equal(
+	"callout lines are not counted as cards",
+	countCardUnits("Q::A\n> [!sr|card-metadata]\n> !2021-08-11,6,270", cardConfig),
+	1,
+);
+
+section("Tag grouping gives every note exactly one home");
+{
+	// The shape of a real vault: a bare root tag alongside nested subtags.
+	const tracked = new Set([
+		"flashcards",
+		"flashcards/renal",
+		"flashcards/languages/spanish",
+		"flashcards/languages/spanish/vocab/week1",
+	]);
+	const assign = (tags: string[]) => assignmentTagsFor(tags, tracked, true).sort();
+
+	equal(
+		"a note tagged only with the root trains the root",
+		JSON.stringify(assign(["flashcards"])),
+		JSON.stringify(["flashcards"]),
+	);
+	equal(
+		"a subtagged note trains the subtag, not the root",
+		JSON.stringify(assign(["flashcards/renal"])),
+		JSON.stringify(["flashcards/renal"]),
+	);
+	equal(
+		"carrying both, the most specific wins",
+		JSON.stringify(assign(["flashcards", "flashcards/renal"])),
+		JSON.stringify(["flashcards/renal"]),
+	);
+	equal(
+		"the deepest of a chain wins",
+		JSON.stringify(
+			assign(["flashcards/languages/spanish", "flashcards/languages/spanish/vocab/week1"]),
+		),
+		JSON.stringify(["flashcards/languages/spanish/vocab/week1"]),
+	);
+	equal(
+		"two unrelated tags train both",
+		JSON.stringify(assign(["flashcards/renal", "flashcards/languages/spanish"])),
+		JSON.stringify(["flashcards/languages/spanish", "flashcards/renal"]),
+	);
+	equal(
+		"untracked tags are ignored",
+		JSON.stringify(assign(["someday", "flashcards/renal"])),
+		JSON.stringify(["flashcards/renal"]),
+	);
+	equal(
+		"an untracked deep tag falls through to nothing",
+		JSON.stringify(assign(["flashcards/unknownsub"])),
+		JSON.stringify([]),
+	);
+
+	// The opposite mode: parents absorb everything beneath them.
+	equal(
+		"with grouping off, a parent also absorbs its subtags",
+		JSON.stringify(assignmentTagsFor(["flashcards/renal"], tracked, false).sort()),
+		JSON.stringify(["flashcards", "flashcards/renal"]),
+	);
+}
+
+section("Parse config follows the Spaced Repetition plugin");
+const srAvailable: SrConfig = {
+	...UNAVAILABLE_SR_CONFIG,
+	available: true,
+	singleLineSeparators: ["==>", "=>"],
+	multilineSeparators: ["???"],
+	clozeEnabled: true,
+	useCallouts: true,
+};
+{
+	const synced = parseConfigFor(settingsWith({ syncFromSrPlugin: true }), srAvailable);
+	equal(
+		"separators come from SR",
+		JSON.stringify(synced.singleLineSeparators),
+		JSON.stringify(["==>", "=>"]),
+	);
+	equal("clozes come from SR", synced.countClozeCards, true);
+	equal(
+		"a custom separator is honoured",
+		countCardUnits("Capital of France=>Paris", synced),
+		1,
+	);
+	equal(
+		"a custom multiline separator is honoured",
+		countCardUnits("Question\n???\nAnswer", synced),
+		1,
+	);
+
+	const manual = parseConfigFor(
+		settingsWith({ syncFromSrPlugin: false, countClozeCards: false }),
+		srAvailable,
+	);
+	equal("syncing can be turned off", manual.countClozeCards, false);
+	equal(
+		"and then Pokemanki's own separators are used",
+		JSON.stringify(manual.singleLineSeparators),
+		JSON.stringify([":::", "::"]),
+	);
+	equal(
+		"an unavailable SR plugin falls back to manual",
+		parseConfigFor(settingsWith({ syncFromSrPlugin: true }), UNAVAILABLE_SR_CONFIG)
+			.countClozeCards,
+		true,
+	);
+}
 
 // ---------------------------------------------------------------- trades
 

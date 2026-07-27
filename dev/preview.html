@@ -94,6 +94,10 @@
 			<button onclick="showCinematic('hatch')">Hatch</button>
 			<button onclick="hideCinematic()">Close overlay</button>
 			<button onclick="celebrate()">Level up</button>
+			<button onclick="toggleHud()">Review HUD</button>
+			<button onclick="hudAnswer('good')">Answer: good</button>
+			<button onclick="hudAnswer('again')">Answer: again</button>
+			<button onclick="showSummary()">Session recap</button>
 		</div>
 
 		<div class="pokemanki-view" id="view"></div>
@@ -298,6 +302,160 @@
 
 			function hideCinematic() {
 				document.getElementById("cinematic")?.remove();
+			}
+
+			// ------------------------------------------------ review companion
+			// Mirrors the markup built by src/hud.ts so the styling can be checked
+			// without running a real Spaced Repetition session.
+
+			let hudStreak = 0;
+			let hudXp = 0;
+
+			function toggleHud() {
+				const existing = document.getElementById("hud");
+				if (existing) {
+					existing.remove();
+					hudStreak = 0;
+					hudXp = 0;
+					return;
+				}
+
+				const mon = MONS[3]; // Pidgeotto
+				const hud = el(document.body, "div", "pokemanki-hud");
+				hud.id = "hud";
+				hud.dataset.position = "bottom-right";
+				hud.dataset.tier = mon.tier;
+
+				const sprite = el(hud, "div", "pokemanki-hud-sprite");
+				const img = el(sprite, "img");
+				img.src = SPRITES + "/" + mon.sprite + ".png";
+				img.id = "hud-sprite";
+
+				const body = el(hud, "div", "pokemanki-hud-body");
+				const title = el(body, "div", "pokemanki-hud-title");
+				el(title, "span", "pokemanki-hud-name", mon.species);
+				el(title, "span", "pokemanki-hud-level", "Lv " + mon.level);
+
+				const bar = el(body, "div", "pokemanki-hud-bar");
+				const fill = el(bar, "div", "pokemanki-hud-bar-fill");
+				fill.id = "hud-fill";
+				setTimeout(() => (fill.style.width = mon.pct + "%"), 50);
+
+				const meta = el(body, "div", "pokemanki-hud-meta");
+				el(meta, "span", "pokemanki-hud-tag", "#" + mon.tag);
+				const xp = el(meta, "span", "pokemanki-hud-xp");
+				xp.id = "hud-xp";
+
+				const streak = el(hud, "div", "pokemanki-hud-streak is-hidden");
+				streak.id = "hud-streak";
+				el(streak, "span", "pokemanki-hud-flame", "🔥");
+				el(streak, "span", "pokemanki-hud-streak-count").id = "hud-streak-count";
+
+				const banner = el(hud, "div", "pokemanki-hud-banner is-hidden");
+				banner.id = "hud-banner";
+
+				hud.classList.add("is-entering");
+				setTimeout(() => hud.classList.remove("is-entering"), 400);
+			}
+
+			function hudAnswer(grade) {
+				if (!document.getElementById("hud")) toggleHud();
+				const hud = document.getElementById("hud");
+				const img = document.getElementById("hud-sprite");
+
+				const cls = grade === "again" ? "is-wincing" : "is-cheering";
+				img.classList.remove("is-wincing", "is-cheering");
+				void img.offsetWidth;
+				img.classList.add(cls);
+				setTimeout(() => img.classList.remove(cls), 700);
+
+				const streakEl = document.getElementById("hud-streak");
+				if (grade === "again") {
+					hudStreak = 0;
+					streakEl.classList.add("is-hidden");
+				} else {
+					hudStreak++;
+					streakEl.classList.toggle("is-hidden", hudStreak < 2);
+					document.getElementById("hud-streak-count").textContent = hudStreak;
+					streakEl.style.setProperty("--streak", Math.min(hudStreak, 20));
+					if (hudStreak % 5 === 0) {
+						streakEl.classList.remove("is-milestone");
+						void streakEl.offsetWidth;
+						streakEl.classList.add("is-milestone");
+						setTimeout(() => streakEl.classList.remove("is-milestone"), 900);
+					}
+
+					const gain = 2 + Math.floor(Math.random() * 6);
+					hudXp += gain;
+					document.getElementById("hud-xp").textContent = "+" + hudXp + " XP";
+					const chip = el(hud, "div", "pokemanki-hud-gain", "+" + gain);
+					setTimeout(() => chip.remove(), 1200);
+
+					const fill = document.getElementById("hud-fill");
+					fill.style.width = Math.min(100, parseFloat(fill.style.width || 0) + gain) + "%";
+
+					if (hudStreak === 8) {
+						const banner = document.getElementById("hud-banner");
+						banner.textContent = "Pidgeotto reached Lv 26!";
+						banner.classList.remove("is-hidden", "is-showing");
+						void banner.offsetWidth;
+						banner.classList.add("is-showing");
+						setTimeout(() => banner.classList.add("is-hidden"), 2600);
+					}
+				}
+			}
+
+			// ---------------------------------------------------- session recap
+
+			function showSummary() {
+				document.getElementById("summary-wrap")?.remove();
+				const wrap = el(document.body, "div", "pokemanki-cinematic");
+				wrap.id = "summary-wrap";
+				wrap.style.background = "rgba(0,0,0,0.5)";
+				wrap.style.backdropFilter = "blur(2px)";
+				wrap.onclick = (e) => {
+					if (e.target === wrap) wrap.remove();
+				};
+
+				// Stands in for Obsidian's .modal chrome, which the plugin gets for free.
+				const panel = el(wrap, "div", "pokemanki-summary");
+				panel.style.cssText =
+					"background: var(--background-primary); padding: 28px; border-radius: 10px;" +
+					"min-width: 460px; max-width: 92vw;" +
+					"border: 1px solid var(--background-modifier-border);" +
+					"box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);";
+
+				el(panel, "h2", "pokemanki-summary-title", "Session complete!");
+
+				const stats = el(panel, "div", "pokemanki-summary-stats");
+				const stat = (v, l, cls) => {
+					const s = el(stats, "div", "pokemanki-summary-stat" + (cls ? " " + cls : ""));
+					el(s, "div", "pokemanki-summary-stat-value", v);
+					el(s, "div", "pokemanki-summary-stat-label", l);
+				};
+				stat("34", "cards");
+				stat("+128", "XP earned");
+				stat("🔥 19", "best streak", "is-streak");
+
+				el(panel, "h3", "pokemanki-summary-subtitle", "Your Pokémon grew");
+				const list = el(panel, "div", "pokemanki-summary-list");
+				[
+					{ sprite: "Pidgeotto", name: "Pidgeotto", tag: "flashcards/history", from: 25, to: 27 },
+					{ sprite: "Umbreon", name: "Umbreon", tag: "flashcards/latin", from: 33, to: 34 },
+					{ sprite: "Eevee3", name: "Eevee", tag: "flashcards/pharmacology", from: 24, to: 25 },
+				].forEach((row, i) => {
+					const r = el(list, "div", "pokemanki-summary-row");
+					r.style.setProperty("--enter-delay", i * 70 + "ms");
+					const img = el(r, "img");
+					img.src = SPRITES + "/" + row.sprite + ".png";
+					const text = el(r, "div", "pokemanki-summary-row-text");
+					el(text, "div", "pokemanki-summary-row-name", row.name);
+					el(text, "div", "pokemanki-summary-row-tag", "#" + row.tag);
+					const jump = el(r, "div", "pokemanki-summary-jump");
+					el(jump, "span", null, "Lv " + row.from);
+					el(jump, "span", "pokemanki-summary-arrow", "→");
+					el(jump, "span", "pokemanki-summary-to", "Lv " + row.to);
+				});
 			}
 
 			render();

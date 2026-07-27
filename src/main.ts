@@ -10,20 +10,40 @@ import {
 } from "./actions";
 import { SoundBoard } from "./audio";
 import { CinematicPlayer, deservesCinematic } from "./cinematic";
-import { computePokemon } from "./compute";
+import { ComputeResult, computePokemon } from "./compute";
 import { chooseStarter } from "./modals";
+import { ReviewSession } from "./review";
 import { PokemankiSettingTab } from "./settings";
 import { SpeciesPool, buildSpeciesPool } from "./species";
 import { spriteUrl } from "./sprites";
-import { collectTagStats, resolveTrackedTags } from "./sr";
+import {
+	NoteParseCache,
+	ParseConfig,
+	collectTagStats,
+	parseConfigFor,
+	resolveTrackedTags,
+} from "./sr";
+import { SrConfig, UNAVAILABLE_SR_CONFIG, readSrConfig } from "./srConfig";
 import { DEFAULT_SETTINGS, DisplayMon, PokemankiSettings, PokemonEvent } from "./types";
 import { POKEMANKI_VIEW, PokemankiView } from "./view";
+
+export interface RefreshOptions {
+	/** Suppress the "up to date" confirmation. */
+	silent?: boolean;
+	/** Also suppress celebrations, for background refreshes. */
+	quiet?: boolean;
+	/** Skip tags that would need a starter prompt, rather than interrupting. */
+	deferStarters?: boolean;
+}
 
 export default class PokemankiPlugin extends Plugin {
 	settings!: PokemankiSettings;
 	pool!: SpeciesPool;
 	sounds!: SoundBoard;
 	cinematics!: CinematicPlayer;
+	review!: ReviewSession;
+	parseCache = new NoteParseCache();
+	srConfig: SrConfig = UNAVAILABLE_SR_CONFIG;
 
 	/** Last computed Pokémon, or null before the first vault scan. */
 	lastMons: DisplayMon[] | null = null;
@@ -32,6 +52,7 @@ export default class PokemankiPlugin extends Plugin {
 	private refreshing = false;
 	private refreshQueued = false;
 	private reducedMotion: MediaQueryList | null = null;
+	private statusBarEl: HTMLElement | null = null;
 
 	/** Folder this plugin was installed into, used to resolve bundled sprites. */
 	get pluginDir(): string {
@@ -44,9 +65,14 @@ export default class PokemankiPlugin extends Plugin {
 		return this.settings.animations;
 	}
 
+	get parseConfig(): ParseConfig {
+		return parseConfigFor(this.settings, this.srConfig);
+	}
+
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		this.rebuildPool();
+		this.srConfig = await readSrConfig(this.app);
 
 		this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 		this.sounds = new SoundBoard(
@@ -68,10 +94,18 @@ export default class PokemankiPlugin extends Plugin {
 			void this.activateView();
 		});
 		this.registerCommands();
+		this.setupStatusBar();
+
+		this.review = new ReviewSession(this);
+		this.review.start();
+		this.register(() => this.review.stop());
 
 		const autoRefresh = debounce(
 			() => {
-				if (this.settings.autoRefresh) void this.refresh({ silent: true });
+				// A live review session runs its own, much faster, update loop.
+				if (this.settings.autoRefresh && !this.review.isActive) {
+					void this.refresh({ silent: true });
+				}
 			},
 			4000,
 			true,
@@ -84,6 +118,37 @@ export default class PokemankiPlugin extends Plugin {
 	onunload(): void {
 		this.cinematics?.dispose();
 		this.sounds?.dispose();
+	}
+
+	private setupStatusBar(): void {
+		if (!this.settings.statusBar) return;
+		this.statusBarEl = this.addStatusBarItem();
+		this.statusBarEl.addClass("pokemanki-status");
+		this.statusBarEl.addEventListener("click", () => void this.activateView());
+		this.updateStatusBar();
+	}
+
+	updateStatusBar(): void {
+		const el = this.statusBarEl;
+		if (!el) return;
+		el.empty();
+
+		const mons = this.lastMons;
+		if (!mons?.length) {
+			el.setText("");
+			return;
+		}
+		const best = mons.reduce((a, b) => (b.level > a.level ? b : a));
+		el.setAttribute(
+			"aria-label",
+			`${mons.length} Pokémon — best is ${best.displaySpecies} from #${best.tag}`,
+		);
+		el.createSpan({ cls: "pokemanki-status-icon", text: best.shiny ? "✦" : "◓" });
+		el.createSpan({
+			text: best.isEgg
+				? ` Egg · ${mons.length}`
+				: ` ${best.displaySpecies} Lv ${Math.trunc(best.shownLevel)} · ${mons.length}`,
+		});
 	}
 
 	private registerCommands(): void {
@@ -157,27 +222,42 @@ export default class PokemankiPlugin extends Plugin {
 		this.pool = buildSpeciesPool(this.settings);
 	}
 
+	/** Re-reads the Spaced Repetition plugin's settings and drops stale parses. */
+	async reloadSrConfig(): Promise<void> {
+		this.srConfig = await readSrConfig(this.app);
+		this.parseCache.clear();
+	}
+
 	/**
 	 * Rescans the vault, recomputes every tracked tag's Pokémon and persists the
 	 * result. `silent` suppresses the "levels updated" confirmation; `quiet` also
 	 * suppresses the celebrations, so a fresh Obsidian session doesn't open with
 	 * a queue of cinematics for things that happened days ago.
 	 */
-	async refresh(options: { silent?: boolean; quiet?: boolean } = {}): Promise<void> {
+	async refresh(options: RefreshOptions = {}): Promise<ComputeResult | null> {
 		if (this.refreshing) {
 			this.refreshQueued = true;
-			return;
+			return null;
 		}
 		this.refreshing = true;
 
 		try {
-			this.trackedTags = resolveTrackedTags(this.app, this.settings);
-			const stats = await collectTagStats(this.app, this.settings, this.trackedTags);
+			this.trackedTags = resolveTrackedTags(this.app, this.settings, this.srConfig);
+			const config = this.parseConfig;
+			const stats = await collectTagStats(
+				this.app,
+				this.trackedTags,
+				config,
+				this.parseCache,
+				this.settings.groupByMostSpecificTag,
+			);
 
-			const result = await computePokemon(stats, this.settings, this.pool, (tag, options2) =>
-				chooseStarter(this.app, tag, options2, (species) =>
-					spriteUrl(this.app, this.pluginDir, species),
-				),
+			const result = await computePokemon(stats, this.settings, this.pool, (tag, choices) =>
+				options.deferStarters
+					? Promise.resolve(null)
+					: chooseStarter(this.app, tag, choices, (species) =>
+							spriteUrl(this.app, this.pluginDir, species),
+						),
 			);
 
 			// Keep state for tags that aren't tracked right now, so re-enabling a
@@ -186,38 +266,44 @@ export default class PokemankiPlugin extends Plugin {
 			await this.saveSettings();
 
 			this.lastMons = result.mons;
+			this.updateStatusBar();
 
 			const events = options.quiet ? [] : result.events;
 			this.renderViews(events);
-			this.cinematics.enqueue(events);
 
-			// Cinematics already cover catches, hatches and evolutions; the notice
-			// only has to carry what they didn't.
-			const remaining = this.settings.showCinematics
-				? events.filter((event) => !deservesCinematic(event))
-				: events;
+			// The review session presents its own celebrations in the HUD.
+			if (!this.review?.isActive) {
+				this.cinematics.enqueue(events);
 
-			if (remaining.length) {
-				const lines = remaining.map((event) => event.message);
-				if (remaining.some((event) => event.kind === "level-up")) {
-					this.sounds.play("levelUp");
+				const remaining = this.settings.showCinematics
+					? events.filter((event) => !deservesCinematic(event))
+					: events;
+
+				if (remaining.length) {
+					const lines = remaining.map((event) => event.message);
+					if (remaining.some((event) => event.kind === "level-up")) {
+						this.sounds.play("levelUp");
+					}
+					new Notice(`Pokemanki\n${lines.join("\n")}`, 8000);
+				} else if (!options.silent && !events.length) {
+					new Notice(
+						result.mons.length
+							? `Pokemanki: ${result.mons.length} Pokémon up to date.`
+							: "Pokemanki: no tracked tags have cards yet.",
+					);
 				}
-				new Notice(`Pokemanki\n${lines.join("\n")}`, 8000);
-			} else if (!options.silent && !events.length) {
-				new Notice(
-					result.mons.length
-						? `Pokemanki: ${result.mons.length} Pokémon up to date.`
-						: "Pokemanki: no tracked tags have cards yet.",
-				);
 			}
+
+			return result;
 		} catch (error) {
 			console.error("Pokemanki: refresh failed", error);
 			if (!options.silent) new Notice("Pokemanki: refresh failed, see the console.");
+			return null;
 		} finally {
 			this.refreshing = false;
 			if (this.refreshQueued) {
 				this.refreshQueued = false;
-				await this.refresh({ silent: true });
+				await this.refresh({ silent: true, quiet: true, deferStarters: true });
 			}
 		}
 	}

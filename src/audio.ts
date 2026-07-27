@@ -18,7 +18,12 @@ export type SoundName =
 	| "hatch"
 	| "trade"
 	| "shiny"
-	| "denied";
+	| "denied"
+	| "answerAgain"
+	| "answerHard"
+	| "answerGood"
+	| "answerEasy"
+	| "sessionComplete";
 
 type Wave = OscillatorType | "noise";
 
@@ -132,6 +137,41 @@ const SOUNDS: Record<SoundName, Tone[]> = {
 	],
 
 	denied: [{ note: "E4", at: 0, dur: 0.16, wave: "square", gain: 0.26, slideTo: "A3" }],
+
+	/*
+	 * Answer feedback. These fire on every card, so they're deliberately short
+	 * and quiet - a texture rather than a fanfare. They rise with the grade:
+	 * "Again" falls, "Hard" sits flat, "Good" lifts a fourth, "Easy" a sixth.
+	 */
+	answerAgain: [{ note: "D4", at: 0, dur: 0.13, wave: "triangle", gain: 0.16, slideTo: "A3" }],
+
+	answerHard: [{ note: "A4", at: 0, dur: 0.09, wave: "triangle", gain: 0.15 }],
+
+	answerGood: [
+		{ note: "A4", at: 0, dur: 0.05, wave: "square", gain: 0.15 },
+		{ note: "D5", at: 0.05, dur: 0.1, wave: "square", gain: 0.16 },
+	],
+
+	answerEasy: [
+		{ note: "A4", at: 0, dur: 0.045, wave: "square", gain: 0.15 },
+		{ note: "D5", at: 0.045, dur: 0.045, wave: "square", gain: 0.16 },
+		{ note: "F#5", at: 0.09, dur: 0.13, wave: "square", gain: 0.17, detune: 6 },
+	],
+
+	sessionComplete: [
+		{ note: "D5", at: 0, dur: 0.11, wave: "square", gain: 0.28 },
+		{ note: "F#5", at: 0.11, dur: 0.11, wave: "square", gain: 0.28 },
+		{ note: "A5", at: 0.22, dur: 0.11, wave: "square", gain: 0.28 },
+		{ note: "D6", at: 0.33, dur: 0.44, wave: "square", gain: 0.32, detune: 8 },
+		{ note: "A5", at: 0.33, dur: 0.44, wave: "triangle", gain: 0.2 },
+	],
+};
+
+export const GRADE_SOUNDS: Record<string, SoundName> = {
+	again: "answerAgain",
+	hard: "answerHard",
+	good: "answerGood",
+	easy: "answerEasy",
 };
 
 const NOISE_SECONDS = 1;
@@ -178,6 +218,22 @@ export class SoundBoard {
 
 	play(name: SoundName): void {
 		this.playTones(SOUNDS[name]);
+	}
+
+	/**
+	 * The streak chime, climbing a pentatonic scale as the run gets longer so a
+	 * long streak audibly builds. Caps out rather than becoming a dog whistle.
+	 */
+	playStreak(streak: number): void {
+		const scale = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24];
+		const step = scale[Math.min(streak - 1, scale.length - 1)];
+		const base = 523.25; // C5
+		const root = base * Math.pow(2, step / 12);
+
+		this.playTones([
+			{ note: root, at: 0, dur: 0.07, wave: "square", gain: 0.2 },
+			{ note: root * 1.5, at: 0.07, dur: 0.16, wave: "square", gain: 0.22, detune: 7 },
+		]);
 	}
 
 	/**

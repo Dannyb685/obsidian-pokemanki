@@ -57,9 +57,13 @@ export interface PokemankiSettings {
 	autoDiscover: boolean;
 	/** Root tag for auto-discovery, e.g. "flashcards" (no leading #). */
 	autoDiscoverRoot: string;
-	/** With auto-discovery, only track leaf-most tags - the analogue of Anki's
-	 *  "lowest-level deck" rule. */
-	leafTagsOnly: boolean;
+	/**
+	 * Count each note towards its most specific tag only, so a note tagged
+	 * #flashcards/renal trains the renal Pokémon and one tagged plainly
+	 * #flashcards trains the parent. Off, a parent tag also absorbs every note
+	 * beneath it.
+	 */
+	groupByMostSpecificTag: boolean;
 
 	/** Card-count cutoffs for rarity tiers F/E/D/C/B/A. */
 	tierThresholds: [number, number, number, number, number];
@@ -72,6 +76,11 @@ export interface PokemankiSettings {
 	/** Which mega form to show for Charizard and Mewtwo. */
 	megaXOrY: "X" | "Y";
 
+	/**
+	 * Take card separators, cloze settings and flashcard tags from the Spaced
+	 * Repetition plugin instead of configuring them here.
+	 */
+	syncFromSrPlugin: boolean;
 	/** Count note-level spaced repetition (sr-interval frontmatter) as a card. */
 	includeNoteLevelReviews: boolean;
 	/** Extra inline separators treated as single-line card markers. */
@@ -96,6 +105,20 @@ export interface PokemankiSettings {
 	/** How the grid is ordered. */
 	sortOrder: SortOrder;
 
+	/** Show the companion panel while reviewing in the Spaced Repetition plugin. */
+	reviewHud: boolean;
+	/** Which corner the companion sits in. */
+	hudPosition: HudPosition;
+	/**
+	 * Whether evolutions and hatches interrupt the review or wait for the
+	 * summary. Waiting mirrors the games, where evolution follows the battle.
+	 */
+	evolveTiming: "immediate" | "session-end";
+	/** Show the recap when a review session ends. */
+	showSessionSummary: boolean;
+	/** Show the top Pokémon in Obsidian's status bar. */
+	statusBar: boolean;
+
 	/** Persisted Pokémon, keyed by tag (without the leading #). */
 	pokemon: Record<string, MonState>;
 	trades: TradeState | null;
@@ -105,7 +128,7 @@ export const DEFAULT_SETTINGS: PokemankiSettings = {
 	trackedTags: [],
 	autoDiscover: true,
 	autoDiscoverRoot: "flashcards",
-	leafTagsOnly: true,
+	groupByMostSpecificTag: true,
 
 	tierThresholds: [100, 250, 500, 750, 1000],
 
@@ -116,6 +139,7 @@ export const DEFAULT_SETTINGS: PokemankiSettings = {
 	gen4Evolutions: true,
 	megaXOrY: "X",
 
+	syncFromSrPlugin: true,
 	includeNoteLevelReviews: true,
 	singleLineSeparators: ["::", ":::"],
 	countClozeCards: true,
@@ -129,11 +153,40 @@ export const DEFAULT_SETTINGS: PokemankiSettings = {
 	shinyRate: 40,
 	sortOrder: "level-desc",
 
+	reviewHud: true,
+	hudPosition: "bottom-right",
+	evolveTiming: "session-end",
+	showSessionSummary: true,
+	statusBar: true,
+
 	pokemon: {},
 	trades: null,
 };
 
 export type SortOrder = "level-desc" | "level-asc" | "name" | "tag" | "cards-desc";
+
+export type HudPosition = "bottom-right" | "bottom-left" | "top-right" | "top-left";
+
+export const HUD_POSITION_LABELS: Record<HudPosition, string> = {
+	"bottom-right": "Bottom right",
+	"bottom-left": "Bottom left",
+	"top-right": "Top right",
+	"top-left": "Top left",
+};
+
+/** How a card was graded, from the Spaced Repetition response buttons. */
+export type ReviewGrade = "again" | "hard" | "good" | "easy";
+
+/** What one review session added up to. */
+export interface SessionTotals {
+	cards: number;
+	/** Correct answers in a row, at their highest this session. */
+	bestStreak: number;
+	/** Sum of level gains across every Pokémon, times 100. */
+	xp: number;
+	/** Level before and after, keyed by tag, for Pokémon that changed. */
+	levels: Record<string, { from: number; to: number; species: string; sprite: string }>;
+}
 
 export const SORT_LABELS: Record<SortOrder, string> = {
 	"level-desc": "Highest level",

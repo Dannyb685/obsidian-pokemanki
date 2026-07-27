@@ -26,7 +26,7 @@ its Pokémon, and how many cards it has decides how rare that Pokémon can be.
 
 | Anki (original) | Obsidian (this port) |
 | --- | --- |
-| Lowest-level deck (no subdecks) | Leaf-most tag under a root tag, e.g. `#flashcards/spanish/verbs` |
+| Lowest-level deck (no subdecks) | Each tag under a root tag, e.g. `#flashcards/spanish/verbs` |
 | Card review interval, in days | `<!--SR:!2024-01-01,4,270-->` interval, plus `sr-interval` frontmatter |
 | New card (interval 0) | A card with no scheduling comment yet |
 | Deck card count | Cards found under the tag |
@@ -48,6 +48,12 @@ you review them — which is what makes eggs reachable:
 | 1 of 10 cards reviewed once | 1.5 | An egg |
 | One card at a 1-day interval | 10.5 | Hatched |
 | One card at a 100-day interval | 100 | Maxed out |
+
+Every note counts towards its **most specific** tag, so a note tagged
+`#flashcards/renal` trains the renal Pokémon while one tagged plainly
+`#flashcards` trains the parent. Nothing is counted twice and no note is
+orphaned — which is where this deliberately departs from Anki, since the
+original simply ignored cards sitting directly in a parent deck.
 
 Below level 5 you have an egg, which hatches as you review. Above a species'
 evolution thresholds it evolves. Rarity tiers come from card count, defaulting
@@ -100,6 +106,32 @@ An everstoned Pikachu wears one of Ash's caps, as it did upstream.
 Sort and filter the grid from the header, and click any Pokémon to hear it —
 each species answers with its own two-note chirp, derived from its name.
 
+### While you review
+
+The point of all this is the review session itself, so Pokemanki rides along
+with the Spaced Repetition plugin rather than waiting in a tab you have to visit.
+
+Open a review — in the modal or in a tab, both work — and a companion panel
+appears in the corner showing the Pokémon for the deck you're on. It reacts to
+every answer: a hop when you pass, a shudder when you lapse, and a chiptune blip
+pitched to the grade. Correct answers build a streak, which warms and grows in
+the corner and chimes every fifth card.
+
+XP is not invented. It is the real change in level, multiplied by 100 so a
+single card in a 500-card deck reads as `+2` rather than `+0.02`. As the notes
+are rewritten the bar fills, and level-ups announce themselves in the panel.
+
+Evolutions and hatches are held back until the session ends and then play in
+full, the way evolution follows a battle in the games. You can switch them to
+interrupt immediately if you'd rather not wait.
+
+When you close the session, a recap shows what you earned: cards reviewed, XP,
+your best streak, and every Pokémon that gained a level with its before and
+after. Then the held-back evolutions play.
+
+Which Pokémon the panel shows is worked out from the note the Spaced Repetition
+plugin just rewrote, so it follows you as you move between decks.
+
 ### Sound and motion
 
 Catching, hatching and evolving each play a full-screen sequence: the evolution
@@ -126,11 +158,13 @@ the effect is a hue rotation on the normal one.
 
 ## Settings
 
-- **Tags** — auto-discover every tag under a root tag (default `flashcards`), or
-  list tags by hand. "Only leaf tags" reproduces Anki's lowest-level-deck rule.
-- **Cards** — whether note-level reviews count, which single-line separators to
-  match (keep these in sync with the Spaced Repetition plugin), and whether
-  `==cloze==` / `{{cloze}}` deletions count.
+- **Tags** — auto-discover every tag under a root tag, or list tags by hand, and
+  whether notes group by their most specific tag.
+- **While reviewing** — the companion panel and its corner, whether evolutions
+  interrupt or wait for the recap, the session recap, and the status bar item.
+- **Cards** — "Match the Spaced Repetition plugin" reads separators, cloze
+  settings and flashcard tags from that plugin so you only configure them once.
+  Turn it off to set them by hand.
 - **Rarity** — the five card-count thresholds.
 - **Generations** — enable gens 2–5 and the gen-4 evolution lines, and choose X
   or Y mega forms for Charizard and Mewtwo. Turning a generation off retires its
@@ -160,6 +194,11 @@ Deliberate changes:
   average, so tune the separator setting if your deck sizes look wrong.
 - **CSS progress bars** replace the 20 bundled progress-bar PNGs, so they follow
   your theme and stay sharp.
+- **Card parsing follows the Spaced Repetition plugin** by default, reading its
+  separators, cloze settings and flashcard tags out of its own `data.json` so
+  the two never drift apart.
+- **A note in a parent tag still counts.** Anki skipped cards sitting directly in
+  a deck that had subdecks; here they train that tag's own Pokémon.
 - **Shinies are new**, and so are the cinematics, sound effects, per-species
   cries and the sort/filter controls. The original had none of this; the Anki
   add-on rendered a static table inside the Stats window.
@@ -186,7 +225,7 @@ Upstream bugs fixed along the way:
 
 ```bash
 npm install
-npm test        # 96 checks over the ported game logic, no Obsidian needed
+npm test        # 114 checks over the ported game logic, no Obsidian needed
 npm run build   # typecheck + production bundle
 npm run dev     # watching build
 npm run gen-data
@@ -216,6 +255,10 @@ Layout:
 | `src/messages.ts` | Event classification and notice wording — port of `alertMsgText` |
 | `src/trades.ts` | Daily trade offers — port of `trades.py` |
 | `src/audio.ts` | Chiptune synthesiser and the sound library |
+| `src/srConfig.ts` | Reads the Spaced Repetition plugin's own settings |
+| `src/review.ts` | Live review session: detection, streaks, XP |
+| `src/hud.ts` | The review companion panel |
+| `src/summary.ts` | End-of-session recap |
 | `src/cinematic.ts` | Catch, hatch and evolution sequences |
 | `src/view.ts` | The Pokémon grid |
 | `src/actions.ts` | Nickname, items, prestige, trades, reset |

@@ -542,7 +542,8 @@
 .pokemanki-cinematic {
 	position: fixed;
 	inset: 0;
-	z-index: var(--layer-modal, 100);
+	/* Above the review companion, which is itself above the SR modal. */
+	z-index: calc(var(--layer-modal, 100) + 20);
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -893,6 +894,481 @@
 	.pokemanki-cinematic *,
 	.pokemanki-starter-card img,
 	.pokemanki-trade-arrow {
+		animation: none !important;
+		transition-duration: 1ms !important;
+	}
+}
+
+/* ============================================================ review HUD */
+
+/*
+ * The companion that rides along with a Spaced Repetition session. It sits
+ * above the SR modal but below the cinematics, and is click-through apart from
+ * the sprite, so it can never swallow a press meant for a grade button.
+ */
+.pokemanki-hud {
+	--pokemanki-tier-color: var(--color-blue);
+	--pokemanki-tier-ink: color-mix(in srgb, var(--pokemanki-tier-color) 65%, var(--text-normal));
+	--pokemanki-tier-fill: color-mix(in srgb, var(--pokemanki-tier-color) 65%, black);
+	position: fixed;
+	z-index: calc(var(--layer-modal, 100) + 5);
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	width: 248px;
+	padding: var(--size-4-2) var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+	pointer-events: none;
+	transition:
+		opacity 220ms ease-out,
+		transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pokemanki-hud[data-position="bottom-right"] {
+	right: var(--size-4-4);
+	bottom: var(--size-4-4);
+}
+.pokemanki-hud[data-position="bottom-left"] {
+	left: var(--size-4-4);
+	bottom: var(--size-4-4);
+}
+.pokemanki-hud[data-position="top-right"] {
+	right: var(--size-4-4);
+	top: var(--size-4-4);
+}
+.pokemanki-hud[data-position="top-left"] {
+	left: var(--size-4-4);
+	top: var(--size-4-4);
+}
+
+.pokemanki-hud[data-tier="F"] {
+	--pokemanki-tier-color: var(--color-base-40);
+}
+.pokemanki-hud[data-tier="E"] {
+	--pokemanki-tier-color: var(--color-green);
+}
+.pokemanki-hud[data-tier="D"] {
+	--pokemanki-tier-color: var(--color-blue);
+}
+.pokemanki-hud[data-tier="C"] {
+	--pokemanki-tier-color: var(--color-purple);
+}
+.pokemanki-hud[data-tier="B"] {
+	--pokemanki-tier-color: var(--color-orange);
+}
+.pokemanki-hud[data-tier="A"] {
+	--pokemanki-tier-color: var(--color-yellow);
+}
+
+.pokemanki-hud.is-shiny {
+	border-color: var(--color-yellow);
+}
+
+/* Slides in from whichever edge it is pinned to. */
+.pokemanki-hud.is-entering,
+.pokemanki-hud.is-leaving {
+	opacity: 0;
+}
+.pokemanki-hud.is-entering[data-position$="-right"],
+.pokemanki-hud.is-leaving[data-position$="-right"] {
+	transform: translateX(18px);
+}
+.pokemanki-hud.is-entering[data-position$="-left"],
+.pokemanki-hud.is-leaving[data-position$="-left"] {
+	transform: translateX(-18px);
+}
+
+.pokemanki-hud-sprite {
+	flex: 0 0 56px;
+	height: 56px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	pointer-events: auto;
+	cursor: pointer;
+}
+
+.pokemanki-hud-sprite img {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	animation: pokemanki-bob 3.4s ease-in-out infinite;
+	filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+}
+
+.pokemanki-hud.is-shiny .pokemanki-hud-sprite img {
+	filter: hue-rotate(150deg) saturate(1.35) drop-shadow(0 0 6px var(--color-yellow));
+}
+
+.pokemanki-hud-sprite img.is-swapping {
+	animation: pokemanki-hud-swap 260ms ease-out;
+}
+
+@keyframes pokemanki-hud-swap {
+	0% {
+		opacity: 0;
+		transform: scale(0.6) rotate(-8deg);
+	}
+	100% {
+		opacity: 1;
+		transform: scale(1) rotate(0deg);
+	}
+}
+
+/* Answer feedback: a hop for a pass, a shudder for a lapse. */
+.pokemanki-hud-sprite img.is-cheering {
+	animation: pokemanki-hop 560ms cubic-bezier(0.28, 0.84, 0.42, 1);
+}
+
+.pokemanki-hud-sprite img.is-wincing {
+	animation: pokemanki-wince 620ms ease-out;
+}
+
+@keyframes pokemanki-wince {
+	0%,
+	100% {
+		transform: translateX(0);
+		filter: none;
+	}
+	15% {
+		transform: translateX(-5px) rotate(-5deg);
+		filter: grayscale(0.8);
+	}
+	35% {
+		transform: translateX(5px) rotate(5deg);
+		filter: grayscale(0.8);
+	}
+	55% {
+		transform: translateX(-3px);
+		filter: grayscale(0.5);
+	}
+	75% {
+		transform: translateX(3px);
+	}
+}
+
+.pokemanki-hud-body {
+	flex: 1;
+	min-width: 0;
+}
+
+.pokemanki-hud-title {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--size-2-2);
+}
+
+.pokemanki-hud-name {
+	font-weight: var(--font-semibold);
+	font-size: var(--font-ui-small);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pokemanki-hud-level {
+	flex-shrink: 0;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-bold);
+	color: var(--pokemanki-tier-ink);
+}
+
+.pokemanki-hud-bar {
+	height: 6px;
+	margin: 5px 0 4px;
+	border-radius: var(--radius-s);
+	background-color: var(--background-modifier-border);
+	overflow: hidden;
+}
+
+.pokemanki-hud-bar-fill {
+	height: 100%;
+	width: 0;
+	border-radius: inherit;
+	background: linear-gradient(90deg, var(--pokemanki-tier-fill), var(--pokemanki-tier-ink));
+	transition: width 600ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pokemanki-hud-meta {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--size-2-2);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.pokemanki-hud-tag {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pokemanki-hud-xp {
+	flex-shrink: 0;
+	font-weight: var(--font-semibold);
+	color: var(--pokemanki-tier-ink);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Floats off the panel each time real XP lands. */
+.pokemanki-hud-gain {
+	position: absolute;
+	right: var(--size-4-3);
+	top: 6px;
+	padding: 1px 8px;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-bold);
+	color: #fff;
+	background-color: var(--pokemanki-tier-fill);
+	border-radius: var(--radius-s);
+	pointer-events: none;
+	animation: pokemanki-hud-gain-float 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pokemanki-hud-gain-float {
+	0% {
+		opacity: 0;
+		transform: translateY(6px) scale(0.8);
+	}
+	25% {
+		opacity: 1;
+		transform: translateY(-4px) scale(1.1);
+	}
+	100% {
+		opacity: 0;
+		transform: translateY(-30px) scale(1);
+	}
+}
+
+/* Streak badge. Grows and warms as the run gets longer. */
+.pokemanki-hud-streak {
+	position: absolute;
+	top: -10px;
+	left: -8px;
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background-color: var(--background-primary);
+	border: 1px solid color-mix(in srgb, var(--color-orange) calc(var(--streak, 2) * 5%), var(--background-modifier-border));
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-bold);
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.pokemanki-hud-streak.is-hidden {
+	display: none;
+}
+
+.pokemanki-hud-flame {
+	font-size: calc(0.72rem + var(--streak, 2) * 0.012rem);
+	line-height: 1;
+}
+
+.pokemanki-hud-streak-count {
+	color: color-mix(in srgb, var(--color-orange) 70%, var(--text-normal));
+	font-variant-numeric: tabular-nums;
+}
+
+.pokemanki-hud-streak.is-milestone {
+	animation: pokemanki-streak-pop 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pokemanki-streak-pop {
+	0% {
+		transform: scale(1);
+	}
+	30% {
+		transform: scale(1.45) rotate(-6deg);
+		box-shadow: 0 0 18px 4px color-mix(in srgb, var(--color-orange) 55%, transparent);
+	}
+	100% {
+		transform: scale(1);
+	}
+}
+
+/* Level-up and "something is happening" line. */
+.pokemanki-hud-banner {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(100% + 6px);
+	padding: 5px 10px;
+	border-radius: var(--radius-s);
+	background-color: var(--pokemanki-tier-fill);
+	color: #fff;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	text-align: center;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.pokemanki-hud-banner.is-hidden {
+	display: none;
+}
+
+.pokemanki-hud-banner.is-showing {
+	animation: pokemanki-banner-in 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pokemanki-banner-in {
+	0% {
+		opacity: 0;
+		transform: translateY(8px) scale(0.94);
+	}
+	100% {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+/* ======================================================== session recap */
+
+.pokemanki-summary-title {
+	margin: 0 0 var(--size-4-3);
+	text-align: center;
+}
+
+.pokemanki-summary-stats {
+	display: flex;
+	justify-content: center;
+	gap: var(--size-4-3);
+	margin-bottom: var(--size-4-4);
+}
+
+.pokemanki-summary-stat {
+	min-width: 88px;
+	padding: var(--size-4-2);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	text-align: center;
+	animation: pokemanki-card-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pokemanki-summary-stat:nth-child(2) {
+	animation-delay: 80ms;
+}
+.pokemanki-summary-stat:nth-child(3) {
+	animation-delay: 160ms;
+}
+
+.pokemanki-summary-stat-value {
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-bold);
+}
+
+.pokemanki-summary-stat-label {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.pokemanki-summary-stat.is-streak .pokemanki-summary-stat-value {
+	color: color-mix(in srgb, var(--color-orange) 70%, var(--text-normal));
+}
+
+.pokemanki-summary-subtitle {
+	margin: 0 0 var(--size-4-2);
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.pokemanki-summary-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-2-2);
+	max-height: 320px;
+	overflow-y: auto;
+}
+
+.pokemanki-summary-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-2-2) var(--size-4-2);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	animation: pokemanki-card-in 380ms var(--enter-delay, 0ms) cubic-bezier(0.22, 1, 0.36, 1)
+		both;
+}
+
+.pokemanki-summary-row img {
+	width: 44px;
+	height: 44px;
+	object-fit: contain;
+	flex-shrink: 0;
+}
+
+.pokemanki-summary-row-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.pokemanki-summary-row-name {
+	font-weight: var(--font-semibold);
+}
+
+.pokemanki-summary-row-tag {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pokemanki-summary-jump {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	flex-shrink: 0;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.pokemanki-summary-arrow {
+	color: var(--text-faint);
+}
+
+.pokemanki-summary-to {
+	font-weight: var(--font-bold);
+	color: var(--text-normal);
+}
+
+.pokemanki-summary-empty {
+	color: var(--text-muted);
+	text-align: center;
+}
+
+/* ========================================================== status bar */
+
+.pokemanki-status {
+	cursor: pointer;
+}
+
+.pokemanki-status-icon {
+	color: var(--color-yellow);
+}
+
+/* ==================================================== reduced motion */
+
+.pokemanki-hud.pokemanki-no-motion *,
+.pokemanki-hud.pokemanki-no-motion {
+	animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pokemanki-hud,
+	.pokemanki-hud *,
+	.pokemanki-summary * {
 		animation: none !important;
 		transition-duration: 1ms !important;
 	}

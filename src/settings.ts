@@ -1,9 +1,21 @@
 import { App, PluginSettingTab, Setting } from "obsidian";
 import { resetSetting } from "./actions";
 import { normalizeTag } from "./sr";
+import type { SrConfig } from "./srConfig";
+import { HUD_POSITION_LABELS, HudPosition } from "./types";
 import type PokemankiPlugin from "./main";
 
 const THRESHOLD_TIERS = ["E", "D", "C", "B", "A"] as const;
+
+/** One-line summary of what was picked up from the Spaced Repetition plugin. */
+function describeSr(sr: SrConfig): string {
+	const parts = [
+		`tags ${sr.flashcardTags.map((t) => `#${t}`).join(", ")}`,
+		`separators ${sr.singleLineSeparators.join(" ")}`,
+		sr.clozeEnabled ? "clozes on" : "clozes off",
+	];
+	return parts.join(", ");
+}
 
 export class PokemankiSettingTab extends PluginSettingTab {
 	constructor(
@@ -18,6 +30,7 @@ export class PokemankiSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		this.addTagSettings(containerEl);
+		this.addReviewSettings(containerEl);
 		this.addCardSettings(containerEl);
 		this.addTierSettings(containerEl);
 		this.addGenerationSettings(containerEl);
@@ -70,16 +83,19 @@ export class PokemankiSettingTab extends PluginSettingTab {
 				);
 
 			new Setting(containerEl)
-				.setName("Only leaf tags")
+				.setName("Group by the most specific tag")
 				.setDesc(
-					"Track the most specific tags only, so #flashcards/spanish/verbs gets a Pokémon " +
-						"but #flashcards/spanish does not. This mirrors Anki's lowest-level deck rule.",
+					"A note tagged #flashcards/renal trains the renal Pokémon, while one tagged " +
+						"plainly #flashcards trains the parent — every note has exactly one home. " +
+						"Turn this off to let a parent tag absorb everything beneath it as well.",
 				)
 				.addToggle((toggle) =>
-					toggle.setValue(this.plugin.settings.leafTagsOnly).onChange(async (value) => {
-						this.plugin.settings.leafTagsOnly = value;
-						await this.commit();
-					}),
+					toggle
+						.setValue(this.plugin.settings.groupByMostSpecificTag)
+						.onChange(async (value) => {
+							this.plugin.settings.groupByMostSpecificTag = value;
+							await this.commit();
+						}),
 				);
 		} else {
 			new Setting(containerEl)
@@ -106,6 +122,82 @@ export class PokemankiSettingTab extends PluginSettingTab {
 		);
 	}
 
+	private addReviewSettings(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName("While reviewing").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text:
+				"Pokemanki follows along with the Spaced Repetition plugin: a companion panel " +
+				"shows the Pokémon for the deck you're on, reacts to each answer and fills its " +
+				"XP bar as you go.",
+		});
+
+		new Setting(containerEl)
+			.setName("Show the review companion")
+			.setDesc("A small panel pinned to a corner while a review session is open.")
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.reviewHud).onChange(async (value) => {
+					this.plugin.settings.reviewHud = value;
+					await this.plugin.saveSettings();
+					this.display();
+				}),
+			);
+
+		if (this.plugin.settings.reviewHud) {
+			new Setting(containerEl).setName("Companion position").addDropdown((dropdown) =>
+				dropdown
+					.addOptions(HUD_POSITION_LABELS)
+					.setValue(this.plugin.settings.hudPosition)
+					.onChange(async (value) => {
+						this.plugin.settings.hudPosition = value as HudPosition;
+						await this.plugin.saveSettings();
+					}),
+			);
+		}
+
+		new Setting(containerEl)
+			.setName("When evolutions play")
+			.setDesc(
+				"Holding them until the session ends keeps the review uninterrupted, the way " +
+					"evolution follows a battle in the games.",
+			)
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOptions({
+						"session-end": "After the session",
+						immediate: "Straight away",
+					})
+					.setValue(this.plugin.settings.evolveTiming)
+					.onChange(async (value) => {
+						this.plugin.settings.evolveTiming =
+							value === "immediate" ? "immediate" : "session-end";
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Session recap")
+			.setDesc("Show cards reviewed, XP earned and level ups when a session ends.")
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.showSessionSummary)
+					.onChange(async (value) => {
+						this.plugin.settings.showSessionSummary = value;
+						await this.plugin.saveSettings();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Status bar")
+			.setDesc("Show your best Pokémon in Obsidian's status bar. Takes effect on reload.")
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.statusBar).onChange(async (value) => {
+					this.plugin.settings.statusBar = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+	}
+
 	private addCardSettings(containerEl: HTMLElement): void {
 		new Setting(containerEl).setName("Cards").setHeading();
 		containerEl.createEl("p", {
@@ -115,6 +207,37 @@ export class PokemankiSettingTab extends PluginSettingTab {
 				"Cards that exist but have never been reviewed count as new and hold the level down, " +
 				"exactly as they did in Anki.",
 		});
+
+		const sr = this.plugin.srConfig;
+		new Setting(containerEl)
+			.setName("Match the Spaced Repetition plugin")
+			.setDesc(
+				sr.available
+					? `Read card separators, cloze settings and flashcard tags from that plugin, so you only set them up once. Currently: ${describeSr(sr)}.`
+					: "The Spaced Repetition plugin's settings could not be read, so card parsing is configured by hand below.",
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.syncFromSrPlugin && sr.available)
+					.setDisabled(!sr.available)
+					.onChange(async (value) => {
+						this.plugin.settings.syncFromSrPlugin = value;
+						await this.plugin.reloadSrConfig();
+						await this.commit(true);
+					}),
+			);
+
+		if (sr.available && sr.dataStore === "external") {
+			const warning = containerEl.createEl("p", { cls: "setting-item-description" });
+			warning.createEl("strong", { text: "Heads up: " });
+			warning.appendText(
+				"the Spaced Repetition plugin is storing schedules outside your notes, so " +
+					"Pokemanki cannot read review intervals and your Pokémon will not level up. " +
+					"Switch its data store back to notes to fix this.",
+			);
+		}
+
+		const synced = this.plugin.settings.syncFromSrPlugin && sr.available;
 
 		new Setting(containerEl)
 			.setName("Count note-level reviews")
@@ -130,6 +253,9 @@ export class PokemankiSettingTab extends PluginSettingTab {
 						await this.commit();
 					}),
 			);
+
+		// Both of these come from the Spaced Repetition plugin while syncing is on.
+		if (synced) return;
 
 		new Setting(containerEl)
 			.setName("Single-line card separators")
