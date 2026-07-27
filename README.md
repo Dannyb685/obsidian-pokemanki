@@ -9,8 +9,12 @@ review intervals recorded by the
 [Spaced Repetition](https://github.com/st3v3nmw/obsidian-spaced-repetition)
 plugin.
 
-> **Keep this repository private.** The 744 bundled sprites are Nintendo /
-> Creatures Inc. / GAME FREAK property. See [Licensing](#licensing).
+> **On the artwork.** The 744 bundled sprites are the property of Nintendo /
+> Creatures Inc. / GAME FREAK inc. and are included here for personal,
+> non-commercial use only. The MIT licence covers the code alone. This plugin is
+> unaffiliated with, and unendorsed by, Nintendo. It is deliberately **not**
+> submitted to the Obsidian community plugin list for this reason. See
+> [Licensing](#licensing).
 
 ## Requirements
 
@@ -98,10 +102,10 @@ the full range, starters included, comes back into play.
 ## Installing
 
 Not in the community plugin list, and it shouldn't be (see
-[Licensing](#licensing)). Install it by hand:
+[Licensing](#licensing)). Build it yourself:
 
 ```bash
-git clone <your-private-remote> obsidian-pokemanki
+git clone https://github.com/Dannyb685/obsidian-pokemanki.git
 cd obsidian-pokemanki
 npm install
 npm run build
