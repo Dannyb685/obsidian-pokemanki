@@ -2,7 +2,7 @@
  * Checks the ported game logic against the behaviour of the original Anki
  * add-on. Run with `npm test`.
  */
-import { computePokemon, isShiny, levelFromIntervals } from "../src/compute";
+import { cardValue, computePokemon, isShiny, levelFromIntervals } from "../src/compute";
 import { classifyChange, levelChangeMessage } from "../src/messages";
 import {
 	GENERATION_PRESETS,
@@ -83,20 +83,72 @@ async function computeOne(
 
 // ------------------------------------------------------------------ levelling
 
-section("Level formula (100 * sqrt(ivl/100), averaged, +0.5)");
-equal("no cards is level 0", levelFromIntervals([]), 0);
-equal("a single 100-day card", levelFromIntervals([100]), 100.5);
-equal("a single 25-day card", levelFromIntervals([25]), 50.5);
-equal("all-new cards stay below level 1", levelFromIntervals([0, 0, 0]), 0.5);
-equal(
-	"new cards drag the average down",
-	levelFromIntervals([100, 0]),
-	50.5,
-);
+section("Classic level formula (100 * sqrt(ivl/100), averaged, +0.5)");
+// Still available as a setting, so it keeps its own coverage.
+const CLASSIC = { mode: "classic" as const, masteryDays: 3650 };
+equal("no cards is level 0", levelFromIntervals([], CLASSIC), 0);
+equal("a single 100-day card", levelFromIntervals([100], CLASSIC), 100.5);
+equal("a single 25-day card", levelFromIntervals([25], CLASSIC), 50.5);
+equal("all-new cards stay below level 1", levelFromIntervals([0, 0, 0], CLASSIC), 0.5);
+equal("new cards drag the average down", levelFromIntervals([100, 0], CLASSIC), 50.5);
 check(
 	"a mature deck beats a young one",
-	levelFromIntervals([400, 400]) > levelFromIntervals([100, 100]),
+	levelFromIntervals([400, 400], CLASSIC) > levelFromIntervals([100, 100], CLASSIC),
 );
+
+section("Level curve");
+{
+	const classic = { mode: "classic" as const, masteryDays: 3650 };
+	const log = { mode: "logarithmic" as const, masteryDays: 3650 };
+
+	// The problem: the original curve is already maxed at a 100-day interval,
+	// which a well-learned card reaches in a few months.
+	equal("classic maxes out at 100 days", Math.round(cardValue(100, classic)), 100);
+	check(
+		"classic treats a year and a decade identically once capped",
+		cardValue(365, classic) > 100 && cardValue(3650, classic) > 100,
+	);
+
+	// The fix keeps the early game and stretches the top.
+	check("a 1-day card is worth about the same", Math.abs(cardValue(1, log) - 8) < 2);
+	check("a 1-week card is worth about the same", Math.abs(cardValue(7, log) - 25) < 3);
+	check("a month is meaningful but not maxed", cardValue(30, log) > 35 && cardValue(30, log) < 50);
+	check("a year is high but short of 100", cardValue(365, log) > 65 && cardValue(365, log) < 80);
+	equal("only the mastery interval reaches 100", Math.round(cardValue(3650, log)), 100);
+
+	check(
+		"the curve rises monotonically",
+		[0, 1, 7, 30, 100, 365, 1000, 3650, 10000].every(
+			(d, i, all) => i === 0 || cardValue(d, log) > cardValue(all[i - 1], log),
+		),
+	);
+	equal("a brand new card is worth nothing", cardValue(0, log), 0);
+	equal("negative intervals are clamped", cardValue(-5, log), 0);
+
+	// A shorter mastery target makes 100 easier, as advertised.
+	const lenient = { mode: "logarithmic" as const, masteryDays: 365 };
+	check("a shorter target reaches 100 sooner", cardValue(365, lenient) >= 100);
+	check("and is more generous throughout", cardValue(30, lenient) > cardValue(30, log));
+
+	// Against the interval distribution of a real, well-used vault: under the
+	// old curve this pins at 100, under the new one it doesn't.
+	const mature = [1, 2, 3, 3, 20, 60, 120, 300, 900, 1958];
+	check(
+		"a mature tag no longer pins at the cap",
+		levelFromIntervals(mature, log) < 70,
+		`level ${levelFromIntervals(mature, log)}`,
+	);
+	check(
+		"whereas the classic curve had it near the cap",
+		levelFromIntervals(mature, classic) > 85,
+		`level ${levelFromIntervals(mature, classic)}`,
+	);
+	check(
+		"an all-mature tag can still approach 100",
+		levelFromIntervals([3650, 3650, 3650], log) > 95,
+	);
+	equal("all-new cards still sit below level 1", levelFromIntervals([0, 0, 0], log), 0.5);
+}
 
 section("Rarity tiers from card count");
 const thresholds = DEFAULT_SETTINGS.tierThresholds;
@@ -135,6 +187,38 @@ check(
 	})),
 );
 
+section("Species assignment avoids duplicates");
+{
+	const pool = buildSpeciesPool(settingsWith());
+	const tierF = pool.byTier.F ?? [];
+	check("there is a tier to exhaust", tierF.length > 0);
+
+	// Claim all but one, and the last unclaimed species must be the one handed out.
+	const allButOne = new Set(tierF.slice(0, -1));
+	const expected = tierF[tierF.length - 1];
+	check(
+		"the last unclaimed species is chosen",
+		Array.from({ length: 20 }, () =>
+			randomSpeciesForTier(pool, "F", allButOne),
+		).every((name) => name === expected),
+	);
+
+	// Fully exhausted, it still returns something rather than giving up.
+	const all = new Set(tierF);
+	const exhausted = randomSpeciesForTier(pool, "F", all);
+	check("an exhausted tier still yields a species", exhausted !== null);
+
+	// Over many draws with nothing claimed, variety should be real.
+	const drawn = new Set(
+		Array.from({ length: 200 }, () => randomSpeciesForTier(pool, "F", new Set())),
+	);
+	check(
+		"unconstrained draws still vary",
+		drawn.size > 1,
+		`${drawn.size} distinct species`,
+	);
+}
+
 section("Evolution rows resolve from any stage of a line");
 equal("base name", rowForSpecies(fullPool, "Pidgey")?.pokemon, "Pidgey");
 equal("first evolution", rowForSpecies(fullPool, "Pidgeotto")?.pokemon, "Pidgey");
@@ -162,7 +246,11 @@ const barelyStarted = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 const eggState: MonState = { species: "Pidgey", level: 0 };
 
 const egg = await computeOne(barelyStarted, eggState);
-equal("a barely-started group is an egg", egg?.level, 1.5);
+check(
+	"a barely-started group lands in the egg band",
+	(egg?.level ?? 0) >= 1 && (egg?.level ?? 0) < 5,
+	`level ${egg?.level}`,
+);
 equal("level under 5 is an egg", egg?.displaySpecies, "Egg");
 equal("egg sprite", egg?.spriteName, "Egg");
 check("egg is flagged", egg?.isEgg === true);
@@ -253,7 +341,8 @@ equal("Eevee is displayed collapsed", eevee?.displaySpecies, "Eevee");
 equal("but keeps its variant sprite", eevee?.spriteName, "Eevee3");
 equal("and stores the variant, not the collapsed name", eevee?.species, "Eevee3");
 
-const flareon = await computeOne([Math.pow(0.4, 2) * 100], {
+// Flareon needs level > 36; on the default curve that is a ~60-day interval.
+const flareon = await computeOne([60], {
 	species: "Eevee3",
 	level: 10,
 });
@@ -459,7 +548,8 @@ async function eventsFor(
 	return result.events;
 }
 
-const evolveEvents = await eventsFor([6.25], { species: "Pidgey", level: 10 });
+// Pidgeotto is the form between levels 18 and 36.
+const evolveEvents = await eventsFor([6.5], { species: "Pidgey", level: 10 });
 equal("one event", evolveEvents.length, 1);
 equal("kind", evolveEvents[0]?.kind, "evolved");
 equal("from sprite is the previous form", evolveEvents[0]?.fromSprite, "Pidgey");

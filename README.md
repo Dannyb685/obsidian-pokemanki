@@ -31,23 +31,35 @@ its Pokémon, and how many cards it has decides how rare that Pokémon can be.
 | New card (interval 0) | A card with no scheduling comment yet |
 | Deck card count | Cards found under the tag |
 
-Level is the original formula, unchanged:
+A Pokémon's level is the average of what its cards are worth, plus a half-level
+offset. There are two curves:
 
 ```
-level = mean( 100 * sqrt(interval_days / 100) ) + 0.5     capped at 100
+classic       value = 100 * sqrt(interval_days / 100)          (the Anki original)
+logarithmic   value = 100 * ln(1 + interval_days) / ln(1 + masteryDays)
 ```
 
-The square root means long intervals still raise your level but with
-diminishing returns, so a deck of mature cards doesn't run away from one you're
-actively learning. New cards count as interval 0 and hold the level down until
-you review them — which is what makes eggs reachable:
+The classic curve maxes out at a **100-day interval** — a card you have simply
+learned properly. In Anki that was fine, because a deck of thousands of mostly
+new cards averaged far below it. In a vault of a few hundred cards it means tags
+pin at level 100 within months and stop growing.
+
+The default logarithmic curve keeps the first week almost identical (a 1-day
+card is worth 8 instead of 10, a 1-week card 25 instead of 27) and stretches the
+top out: a month is ~42, a year ~72, and only a 10-year interval is worth 100.
+Level 100 becomes a claim about long-term retention. The mastery interval is
+configurable, and the classic curve is still selectable.
+
+New cards count as interval 0 and hold the level down until you review them —
+which is what makes eggs reachable:
 
 | Group state | Level | Result |
 | --- | --- | --- |
 | Nothing reviewed yet | 0.5 | No Pokémon — you haven't started this deck |
-| 1 of 10 cards reviewed once | 1.5 | An egg |
-| One card at a 1-day interval | 10.5 | Hatched |
-| One card at a 100-day interval | 100 | Maxed out |
+| 1 of 10 cards reviewed once | 1.4 | An egg |
+| One card at a 1-week interval | 25.5 | Hatched and evolving |
+| One card at a 1-year interval | 72.4 | Nearly there |
+| One card at a 10-year interval | 100 | Mastered |
 
 Every note counts towards its **most specific** tag, so a note tagged
 `#flashcards/renal` trains the renal Pokémon while one tagged plainly
@@ -178,8 +190,9 @@ the effect is a hue rotation on the normal one.
 - **Cards** — "Match the Spaced Repetition plugin" reads separators, cloze
   settings and flashcard tags from that plugin so you only configure them once.
   Turn it off to set them by hand.
-- **Rarity** — the five card-count thresholds, and a one-click calibration that
-  fits them to your vault's actual tag sizes.
+- **Rarity** — the five card-count thresholds, a one-click calibration that fits
+  them to your vault's actual tag sizes, and the level curve with a preview of
+  what each review interval is worth.
 - **Generations** — pick a span from the preset list (Gen 1 only, Gen 1–2, Gen
   1–3, Gen 1–4, or all five), or tune the individual toggles. Narrowing the
   range retires the species outside it: anything you own is replaced by one of
@@ -215,6 +228,10 @@ Deliberate changes:
   the two never drift apart.
 - **A note in a parent tag still counts.** Anki skipped cards sitting directly in
   a deck that had subdecks; here they train that tag's own Pokémon.
+- **Species don't repeat needlessly.** A new Pokémon prefers a species no other
+  tag has yet, falling back to a duplicate only once the tier is exhausted.
+  Upstream drew at random every time, which in a small tier meant the same two
+  or three Pokémon over and over.
 - **Shinies are new**, and so are the cinematics, sound effects, per-species
   cries and the sort/filter controls. The original had none of this; the Anki
   add-on rendered a static table inside the Stats window.
@@ -241,7 +258,7 @@ Upstream bugs fixed along the way:
 
 ```bash
 npm install
-npm test        # 165 checks over the ported game logic, no Obsidian needed
+npm test        # 185 checks over the ported game logic, no Obsidian needed
 npm run build   # typecheck + production bundle
 npm run dev     # watching build
 npm run gen-data

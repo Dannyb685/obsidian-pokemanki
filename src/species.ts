@@ -265,14 +265,33 @@ export function tierForCardCount(
 	return "A";
 }
 
-/** A random species from a tier, falling back through rarer tiers if empty. */
-export function randomSpeciesForTier(pool: SpeciesPool, tier: string): string | null {
+/**
+ * A random species from a tier, falling back through rarer tiers if empty.
+ *
+ * `taken` holds the base species already spoken for elsewhere. A tier can be
+ * small - eight startable species in generation 1's commonest tier - so without
+ * this a vault of similar-sized tags ends up with the same two or three
+ * Pokémon over and over. Unclaimed species are always preferred; only when a
+ * tier is exhausted does it allow a repeat.
+ */
+export function randomSpeciesForTier(
+	pool: SpeciesPool,
+	tier: string,
+	taken: ReadonlySet<string> = new Set(),
+): string | null {
 	const order = ["F", "E", "D", "C", "B", "A"];
 	const start = order.indexOf(tier);
 	const candidates = start === -1 ? order : [tier, ...order.slice(start + 1), ...order];
+
+	let fallback: string | null = null;
 	for (const t of candidates) {
 		const list = pool.byTier[t];
-		if (list && list.length) return list[Math.floor(Math.random() * list.length)];
+		if (!list?.length) continue;
+
+		const fresh = list.filter((name) => !taken.has(name));
+		if (fresh.length) return fresh[Math.floor(Math.random() * fresh.length)];
+		// Remember the first non-empty tier, in case every tier is exhausted.
+		fallback ??= list[Math.floor(Math.random() * list.length)];
 	}
-	return null;
+	return fallback;
 }

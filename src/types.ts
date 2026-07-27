@@ -68,6 +68,11 @@ export interface PokemankiSettings {
 	/** Card-count cutoffs for rarity tiers F/E/D/C/B/A. */
 	tierThresholds: [number, number, number, number, number];
 
+	/** How a card's review interval converts into levels. */
+	levelCurve: LevelCurveMode;
+	/** Logarithmic curve only: the interval worth a full 100 levels. */
+	masteryDays: number;
+
 	gen2: boolean;
 	gen3: boolean;
 	gen4: boolean;
@@ -131,6 +136,8 @@ export const DEFAULT_SETTINGS: PokemankiSettings = {
 	groupByMostSpecificTag: true,
 
 	tierThresholds: [100, 250, 500, 750, 1000],
+	levelCurve: "logarithmic",
+	masteryDays: 3650,
 
 	gen2: true,
 	gen3: true,
@@ -161,6 +168,14 @@ export const DEFAULT_SETTINGS: PokemankiSettings = {
 
 	pokemon: {},
 	trades: null,
+};
+
+/** "classic" is the original Anki formula; "logarithmic" stretches the top out. */
+export type LevelCurveMode = "classic" | "logarithmic";
+
+export const LEVEL_CURVE_LABELS: Record<LevelCurveMode, string> = {
+	logarithmic: "Long-term retention (recommended)",
+	classic: "Classic (original Anki formula)",
 };
 
 export type SortOrder = "level-desc" | "level-asc" | "name" | "tag" | "cards-desc";

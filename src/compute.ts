@@ -9,6 +9,7 @@ import {
 import { specialSuffix } from "./sprites";
 import type { TagStats } from "./sr";
 import type {
+	LevelCurveMode,
 	DisplayMon,
 	MonState,
 	PokemankiSettings,
@@ -49,16 +50,53 @@ export function isShiny(tag: string, shinyRate: number): boolean {
 	return hash(`shiny:${tag}`) % shinyRate === 0;
 }
 
+export interface LevelCurve {
+	mode: LevelCurveMode;
+	/** Interval, in days, at which a card is worth a full 100 levels. */
+	masteryDays: number;
+}
+
+const DEFAULT_CURVE: LevelCurve = { mode: "logarithmic", masteryDays: 3650 };
+
 /**
- * Level from a group's card intervals. The square-root weighting is upstream's:
- * long intervals still raise the level, but with diminishing returns, so a deck
- * of mature cards doesn't run away from one you're actively learning.
+ * What one card at a given interval is worth.
+ *
+ * `classic` is the original Anki formula, `100 * sqrt(ivl / 100)`. It tops out
+ * at a 100-day interval, which in Anki was fine - a deck of thousands, mostly
+ * new, averaged far below that. In a vault of a few hundred cards it means a
+ * card you have merely learned properly is already worth full marks, and whole
+ * tags pin at level 100 within months.
+ *
+ * `logarithmic` keeps the first week almost identical (a 1-day card is worth 8
+ * rather than 10, a 1-week card 25 rather than 27) and then stretches the top
+ * out: a month is ~42, a year ~72, and only a decade-long interval is worth
+ * 100. Level 100 becomes a claim about long-term retention rather than about
+ * having got through the material once.
  */
-export function levelFromIntervals(intervals: number[]): number {
+export function cardValue(intervalDays: number, curve: LevelCurve): number {
+	const ivl = Math.max(0, intervalDays);
+	if (curve.mode === "classic") return 100 * Math.sqrt(ivl / 100);
+
+	const mastery = Math.max(2, curve.masteryDays);
+	return (100 * Math.log(1 + ivl)) / Math.log(1 + mastery);
+}
+
+/**
+ * Level from a group's card intervals: the mean card value, plus the original's
+ * half-level offset. New cards count as interval 0 and hold the average down.
+ */
+export function levelFromIntervals(
+	intervals: number[],
+	curve: LevelCurve = DEFAULT_CURVE,
+): number {
 	if (!intervals.length) return 0;
 	let sum = 0;
-	for (const ivl of intervals) sum += 100 * Math.sqrt(Math.max(0, ivl) / 100);
+	for (const ivl of intervals) sum += cardValue(ivl, curve);
 	return round2(sum / intervals.length + 0.5);
+}
+
+export function curveFor(settings: PokemankiSettings): LevelCurve {
+	return { mode: settings.levelCurve, masteryDays: settings.masteryDays };
 }
 
 /** Which form of a line is active at a given level. */
@@ -93,11 +131,20 @@ export async function computePokemon(
 	const states: Record<string, MonState> = {};
 	const events: PokemonEvent[] = [];
 
+	// Base species already spoken for, so a fresh assignment can avoid handing
+	// out a duplicate while the tier still has something unclaimed. Evolved forms
+	// resolve back to their base row, so an owned Pidgeot also blocks Pidgey.
+	const taken = new Set<string>();
+	for (const state of Object.values(settings.pokemon)) {
+		const row = rowForSpecies(pool, state.species);
+		if (row) taken.add(row.pokemon);
+	}
+
 	for (const stat of stats) {
 		const cardCount = stat.intervals.length;
 		if (cardCount === 0) continue;
 
-		let level = levelFromIntervals(stat.intervals);
+		let level = levelFromIntervals(stat.intervals, curveFor(settings));
 		if (level < 1) continue;
 
 		const tier = tierForCardCount(cardCount, settings.tierThresholds);
@@ -115,7 +162,7 @@ export async function computePokemon(
 				if (!chosen) continue;
 				storedSpecies = chosen;
 			} else {
-				const random = randomSpeciesForTier(pool, tier);
+				const random = randomSpeciesForTier(pool, tier, taken);
 				if (!random) continue;
 				storedSpecies = random;
 			}
@@ -123,6 +170,7 @@ export async function computePokemon(
 
 		const row = rowForSpecies(pool, storedSpecies);
 		if (!row) continue;
+		taken.add(row.pokemon);
 
 		if (level > 100 && !prestiged) level = 100;
 

@@ -1,5 +1,6 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import { resetSetting } from "./actions";
+import { cardValue, curveFor } from "./compute";
 import { confirm } from "./modals";
 import {
 	GENERATION_PRESETS,
@@ -13,7 +14,13 @@ import {
 } from "./species";
 import { normalizeTag } from "./sr";
 import type { SrConfig } from "./srConfig";
-import { HUD_POSITION_LABELS, HudPosition, PokemankiSettings } from "./types";
+import {
+	HUD_POSITION_LABELS,
+	HudPosition,
+	LEVEL_CURVE_LABELS,
+	LevelCurveMode,
+	PokemankiSettings,
+} from "./types";
 import type PokemankiPlugin from "./main";
 
 const THRESHOLD_TIERS = ["E", "D", "C", "B", "A"] as const;
@@ -352,6 +359,8 @@ export class PokemankiSettingTab extends PluginSettingTab {
 				);
 		}
 
+		this.addCurveSettings(containerEl);
+
 		THRESHOLD_TIERS.forEach((tier, index) => {
 			new Setting(containerEl)
 				.setName(`Tier ${tier} threshold`)
@@ -438,6 +447,76 @@ export class PokemankiSettingTab extends PluginSettingTab {
 						await this.commit();
 					}),
 			);
+	}
+
+	private addCurveSettings(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName("Levelling").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text:
+				"A Pokémon's level is the average of what its cards are worth, and a card is " +
+				"worth more the longer its review interval. The original Anki curve maxes out at " +
+				"a 100-day interval, which a well-learned card passes in a few months — so whole " +
+				"tags pin at level 100 and stop growing.",
+		});
+
+		new Setting(containerEl)
+			.setName("Level curve")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOptions(LEVEL_CURVE_LABELS)
+					.setValue(this.plugin.settings.levelCurve)
+					.onChange(async (value) => {
+						this.plugin.settings.levelCurve = value as LevelCurveMode;
+						await this.commit(true);
+					}),
+			);
+
+		if (this.plugin.settings.levelCurve === "logarithmic") {
+			new Setting(containerEl)
+				.setName("Interval worth level 100")
+				.setDesc(
+					"How long a card's review interval must be to count as fully mastered. " +
+						"Higher makes level 100 rarer. 3650 days is ten years.",
+				)
+				.addText((text) =>
+					text
+						.setPlaceholder("3650")
+						.setValue(String(this.plugin.settings.masteryDays))
+						.onChange(async (value) => {
+							const parsed = Number.parseInt(value, 10);
+							if (!Number.isFinite(parsed) || parsed < 2) return;
+							this.plugin.settings.masteryDays = parsed;
+							await this.commit();
+						}),
+				);
+		}
+
+		// Show what the curve actually means, since the numbers are unintuitive.
+		const curve = curveFor(this.plugin.settings);
+		const samples: Array<[string, number]> = [
+			["1 day", 1],
+			["1 week", 7],
+			["1 month", 30],
+			["6 months", 182],
+			["1 year", 365],
+			["5 years", 1825],
+			["10 years", 3650],
+		];
+		const preview = containerEl.createDiv({ cls: "pokemanki-curve-preview" });
+		preview.createDiv({
+			cls: "pokemanki-curve-caption",
+			text: "One card at this interval is worth:",
+		});
+		const row = preview.createDiv({ cls: "pokemanki-curve-row" });
+		for (const [label, days] of samples) {
+			const cell = row.createDiv({ cls: "pokemanki-curve-cell" });
+			cell.createDiv({
+				cls: "pokemanki-curve-value",
+				text: String(Math.min(100, Math.round(cardValue(days, curve)))),
+			});
+			cell.createDiv({ cls: "pokemanki-curve-label", text: label });
+		}
 	}
 
 	/** Fits the rarity thresholds to the vault's actual tag sizes. */
