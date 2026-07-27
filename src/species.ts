@@ -183,6 +183,75 @@ export function randomStarters(settings: PokemankiSettings): string[] {
 	}
 }
 
+export type Thresholds = PokemankiSettings["tierThresholds"];
+
+/**
+ * Percentile of tag sizes at each tier boundary. Chosen so a typical vault
+ * spreads across the whole rarity range instead of piling into one tier: most
+ * tags stay common, and only the largest earns a starter.
+ */
+const CALIBRATION_PERCENTILES = [0.4, 0.65, 0.82, 0.92, 0.98];
+
+/** Nearest-rank percentile of an already-sorted ascending list. */
+function percentile(sorted: number[], p: number): number {
+	const rank = Math.ceil(p * sorted.length);
+	return sorted[Math.min(sorted.length - 1, Math.max(0, rank - 1))];
+}
+
+/**
+ * Picks tier thresholds that fit the vault it is given.
+ *
+ * The defaults come from Anki, where a deck of several thousand cards is
+ * ordinary; a vault whose biggest tag holds 200 cards would sit entirely in the
+ * commonest tier and only ever roll the same handful of species.
+ *
+ * With enough tags to be meaningful the boundaries are percentiles of the
+ * actual sizes. Below that there is no distribution to speak of, so it falls
+ * back to the original add-on's rule of thumb: a starter at 0.797x the largest
+ * deck, and the lower tiers at fixed fractions of that.
+ */
+export function calibrateThresholds(cardCounts: number[]): Thresholds {
+	const counts = cardCounts.filter((n) => n > 0).sort((a, b) => a - b);
+	if (!counts.length) return [...DEFAULT_THRESHOLDS];
+
+	const largest = counts[counts.length - 1];
+
+	let raw: number[];
+	if (counts.length >= 5) {
+		raw = CALIBRATION_PERCENTILES.map((p) => percentile(counts, p));
+	} else {
+		const top = Math.max(1, Math.round(0.797 * largest));
+		raw = [0.1, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * top));
+	}
+
+	// Boundaries must strictly increase, or a tier would be unreachable. Resolve
+	// collisions downwards from the top so the starter threshold never rises
+	// above the biggest tag - otherwise the one tag that has earned a starter
+	// gets pushed back out of the tier by the repair itself.
+	const out = new Array<number>(5);
+	out[4] = Math.min(Math.round(raw[4]), largest);
+	for (let i = 3; i >= 0; i--) out[i] = Math.min(Math.round(raw[i]), out[i + 1] - 1);
+
+	// Only if that pushed something below 1 - a vault too small to span six
+	// tiers - walk back up, accepting that the top tiers may be out of reach.
+	out[0] = Math.max(1, out[0]);
+	for (let i = 1; i < 5; i++) out[i] = Math.max(out[i], out[i - 1] + 1);
+
+	return out as Thresholds;
+}
+
+const DEFAULT_THRESHOLDS: Thresholds = [100, 250, 500, 750, 1000];
+
+/** How many tags would land in each tier under the given thresholds. */
+export function tierDistribution(
+	cardCounts: number[],
+	thresholds: Thresholds,
+): Record<string, number> {
+	const out: Record<string, number> = { F: 0, E: 0, D: 0, C: 0, B: 0, A: 0 };
+	for (const count of cardCounts) out[tierForCardCount(count, thresholds)]++;
+	return out;
+}
+
 /** Rarity tier from card count, using the configured thresholds. */
 export function tierForCardCount(
 	count: number,

@@ -7,11 +7,13 @@ import { classifyChange, levelChangeMessage } from "../src/messages";
 import {
 	GENERATION_PRESETS,
 	buildSpeciesPool,
+	calibrateThresholds,
 	detectGenerationPreset,
 	generationFiles,
 	randomSpeciesForTier,
 	rowForSpecies,
 	speciesRetiredBy,
+	tierDistribution,
 	tierForCardCount,
 } from "../src/species";
 import {
@@ -597,6 +599,86 @@ equal(
 	countCardUnits("Q::A\n> [!sr|card-metadata]\n> !2021-08-11,6,270", cardConfig),
 	1,
 );
+
+section("Rarity calibration");
+{
+	// The real shape of a medium Obsidian vault: one big tag and a long tail.
+	const vault = [
+		963, 184, 176, 136, 126, 103, 77, 45, 41, 38, 21, 19, 16, 9, 9, 6, 5, 4, 4, 2, 1, 1, 1, 1,
+	];
+
+	const stock = tierDistribution(vault, [100, 250, 500, 750, 1000]);
+	check(
+		"stock Anki thresholds bunch a small vault into the commonest tier",
+		stock.F >= vault.length * 0.6,
+		`${stock.F} of ${vault.length} tags are tier F`,
+	);
+	equal("and nothing reaches starter tier", stock.A, 0);
+
+	const tuned = calibrateThresholds(vault);
+	const after = tierDistribution(vault, tuned);
+	check(
+		"calibration puts the biggest tag at starter tier",
+		after.A >= 1,
+		JSON.stringify(after),
+	);
+	check(
+		"every tier gets used",
+		["F", "E", "D", "C", "B", "A"].every((t) => after[t] > 0),
+		JSON.stringify(after),
+	);
+	check(
+		"common is still the most common",
+		after.F >= after.E && after.E >= after.C,
+		JSON.stringify(after),
+	);
+
+	check(
+		"thresholds strictly increase",
+		tuned.every((n, i) => i === 0 || n > tuned[i - 1]),
+		tuned.join(" / "),
+	);
+	check("thresholds stay positive", tuned.every((n) => n >= 1), tuned.join(" / "));
+
+	// Degenerate inputs must not produce an unusable ladder.
+	check(
+		"a single tag still yields a usable ladder",
+		calibrateThresholds([40]).every((n, i, all) => n >= 1 && (i === 0 || n > all[i - 1])),
+		calibrateThresholds([40]).join(" / "),
+	);
+	check(
+		"an empty vault falls back to the defaults",
+		JSON.stringify(calibrateThresholds([])) === JSON.stringify([100, 250, 500, 750, 1000]),
+	);
+	check(
+		"tags with no cards are ignored",
+		JSON.stringify(calibrateThresholds([0, 0, 50])) ===
+			JSON.stringify(calibrateThresholds([50])),
+	);
+	check(
+		"identical tag sizes still separate",
+		calibrateThresholds([20, 20, 20, 20, 20, 20]).every(
+			(n, i, all) => i === 0 || n > all[i - 1],
+		),
+	);
+
+	// A big, gappy Anki-shaped collection. With only ten tags and wide gaps some
+	// tier is bound to sit empty, but the biggest tag must still earn a starter.
+	const anki = [4000, 2200, 1800, 1200, 900, 700, 500, 300, 150, 80];
+	const ankiTuned = calibrateThresholds(anki);
+	const ankiAfter = tierDistribution(anki, ankiTuned);
+	equal("the biggest collection earns exactly one starter", ankiAfter.A, 1);
+	check(
+		"and the rest still spread over most tiers",
+		["F", "E", "D", "C", "B", "A"].filter((t) => ankiAfter[t] > 0).length >= 4,
+		JSON.stringify(ankiAfter),
+	);
+	check(
+		"the starter threshold never exceeds the biggest tag",
+		ankiTuned[4] <= Math.max(...anki),
+		`${ankiTuned[4]} vs ${Math.max(...anki)}`,
+	);
+}
 
 section("Generation presets");
 {

@@ -66,6 +66,13 @@ evolution thresholds it evolves. Rarity tiers come from card count, defaulting
 to the original cutoffs of 100 / 250 / 500 / 750 / 1000 for tiers E / D / C / B / A —
 a tag at the top tier gets to pick a starter.
 
+**Those defaults are Anki-sized.** A deck of several thousand cards is ordinary
+there; in an Obsidian vault it usually isn't, and a vault whose biggest tag holds
+200 cards lands entirely in the commonest tier — which has only 17 species in
+Gen 1–2, none of them the ones you're hoping for. Use **Calibrate to this vault**
+in the Rarity settings: it fits the five thresholds to your actual tag sizes so
+the full range, starters included, comes back into play.
+
 ## Installing
 
 Not in the community plugin list, and it shouldn't be (see
@@ -171,7 +178,8 @@ the effect is a hue rotation on the normal one.
 - **Cards** — "Match the Spaced Repetition plugin" reads separators, cloze
   settings and flashcard tags from that plugin so you only configure them once.
   Turn it off to set them by hand.
-- **Rarity** — the five card-count thresholds.
+- **Rarity** — the five card-count thresholds, and a one-click calibration that
+  fits them to your vault's actual tag sizes.
 - **Generations** — pick a span from the preset list (Gen 1 only, Gen 1–2, Gen
   1–3, Gen 1–4, or all five), or tune the individual toggles. Narrowing the
   range retires the species outside it: anything you own is replaced by one of
@@ -233,7 +241,7 @@ Upstream bugs fixed along the way:
 
 ```bash
 npm install
-npm test        # 151 checks over the ported game logic, no Obsidian needed
+npm test        # 165 checks over the ported game logic, no Obsidian needed
 npm run build   # typecheck + production bundle
 npm run dev     # watching build
 npm run gen-data

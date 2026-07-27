@@ -6,8 +6,10 @@ import {
 	GENERATION_PRESET_LABELS,
 	GenerationPreset,
 	buildSpeciesPool,
+	calibrateThresholds,
 	detectGenerationPreset,
 	speciesRetiredBy,
+	tierDistribution,
 } from "./species";
 import { normalizeTag } from "./sr";
 import type { SrConfig } from "./srConfig";
@@ -20,6 +22,22 @@ const THRESHOLD_TIERS = ["E", "D", "C", "B", "A"] as const;
 function countSpecies(settings: PokemankiSettings): number {
 	const pool = buildSpeciesPool(settings);
 	return pool.rowFor.size;
+}
+
+/** "9 common, 6 uncommon, 1 starter" - only the tiers that actually have tags. */
+function describeDistribution(distribution: Record<string, number>): string {
+	const names: Record<string, string> = {
+		F: "common",
+		E: "uncommon",
+		D: "rare",
+		C: "very rare",
+		B: "legendary",
+		A: "starter",
+	};
+	const parts = ["F", "E", "D", "C", "B", "A"]
+		.filter((tier) => distribution[tier] > 0)
+		.map((tier) => `${distribution[tier]} ${names[tier]}`);
+	return parts.join(", ") || "nothing yet";
 }
 
 /** One-line summary of what was picked up from the Spaced Repetition plugin. */
@@ -310,8 +328,29 @@ export class PokemankiSettingTab extends PluginSettingTab {
 			cls: "setting-item-description",
 			text:
 				"Card counts at which a tag earns a rarer Pokémon. A tag below the first threshold " +
-				"gets a common (tier F) species; a tag at or above the last gets a starter.",
+				"gets a common (tier F) species; a tag at or above the last gets a starter. " +
+				"The defaults come from Anki, where decks of several thousand cards are ordinary — " +
+				"in a smaller vault every tag lands in the commonest tier and only a handful of " +
+				"species can ever turn up.",
 		});
+
+		const counts = (this.plugin.lastMons ?? []).map((mon) => mon.cardCount);
+		if (counts.length) {
+			const now = tierDistribution(counts, this.plugin.settings.tierThresholds);
+			new Setting(containerEl)
+				.setName("Calibrate to this vault")
+				.setDesc(
+					`Your ${counts.length} tags currently sit at ${describeDistribution(now)}. ` +
+						"Calibrating spreads them across the full range so rarer Pokémon become " +
+						"reachable. Pokémon you already have keep their species.",
+				)
+				.addButton((btn) =>
+					btn
+						.setButtonText("Calibrate")
+						.setCta()
+						.onClick(() => void this.calibrate(counts)),
+				);
+		}
 
 		THRESHOLD_TIERS.forEach((tier, index) => {
 			new Setting(containerEl)
@@ -399,6 +438,31 @@ export class PokemankiSettingTab extends PluginSettingTab {
 						await this.commit();
 					}),
 			);
+	}
+
+	/** Fits the rarity thresholds to the vault's actual tag sizes. */
+	private async calibrate(counts: number[]): Promise<void> {
+		const next = calibrateThresholds(counts);
+		const before = tierDistribution(counts, this.plugin.settings.tierThresholds);
+		const after = tierDistribution(counts, next);
+
+		const ok = await confirm(
+			this.app,
+			"Calibrate rarity to this vault?",
+			[
+				`Thresholds would change from ${this.plugin.settings.tierThresholds.join(" / ")} to ${next.join(" / ")} cards.`,
+				`Your tags would go from ${describeDistribution(before)} to ${describeDistribution(after)}.`,
+				"This only affects Pokémon you get from here on — the ones you already have keep " +
+					"their species and level. Use Reset if you want to reroll everything under the " +
+					"new tiers.",
+			],
+			"Calibrate",
+		);
+		if (!ok) return;
+
+		this.plugin.settings.tierThresholds = next;
+		await this.commit(true);
+		new Notice(`Pokemanki: rarity calibrated to ${next.join(" / ")} cards.`);
 	}
 
 	/** Applies a generation span, saying up front what it will cost you. */
