@@ -1,5 +1,6 @@
 import { Modal, Notice, Setting } from "obsidian";
 import { chooseFrom, confirm, promptText } from "./modals";
+import { randomSpeciesForTier, rowForSpecies } from "./species";
 import { spriteUrl } from "./sprites";
 import { generateTrades, tradesAreFresh } from "./trades";
 import type { DisplayMon, MonState, TradeOffer } from "./types";
@@ -149,6 +150,95 @@ export async function unprestigeCommand(plugin: PokemankiPlugin): Promise<void> 
 	await updateState(plugin, mon.tag, { prestiged: undefined });
 	plugin.sounds.play("select");
 	new Notice(`${mon.nickname ?? mon.displaySpecies} is no longer prestiged.`);
+}
+
+/**
+ * Gives a fresh species to every Pokémon that shares one with another tag.
+ *
+ * Duplicate avoidance only applies when a species is first handed out, so a
+ * collection built before it existed stays repetitive. This fixes it in place:
+ * levels are recomputed from your cards anyway, and nicknames, held items and
+ * prestige are kept.
+ */
+export async function rerollDuplicatesCommand(plugin: PokemankiPlugin): Promise<void> {
+	const mons = plugin.lastMons;
+	if (!mons?.length) {
+		plugin.sounds.play("denied");
+		new Notice("Pokemanki: no Pokémon to reroll yet.");
+		return;
+	}
+
+	// Group by base species, so an evolved form counts as its own line.
+	const byBase = new Map<string, string[]>();
+	for (const mon of mons) {
+		const row = rowForSpecies(plugin.pool, mon.species);
+		const base = row?.pokemon ?? mon.species;
+		byBase.set(base, [...(byBase.get(base) ?? []), mon.tag]);
+	}
+
+	// The highest-level holder of each species keeps it; the rest get rerolled.
+	const level = new Map(mons.map((mon) => [mon.tag, mon.level]));
+	const keep = new Set<string>();
+	const reroll: string[] = [];
+	for (const tags of byBase.values()) {
+		const sorted = [...tags].sort((a, b) => (level.get(b) ?? 0) - (level.get(a) ?? 0));
+		keep.add(sorted[0]);
+		reroll.push(...sorted.slice(1));
+	}
+
+	if (!reroll.length) {
+		new Notice("Pokemanki: every Pokémon is already a different species.");
+		return;
+	}
+
+	const ok = await confirm(
+		plugin.app,
+		"Reroll duplicate Pokémon?",
+		[
+			`${reroll.length} of your ${mons.length} Pokémon share a species with another tag.`,
+			"Each duplicate gets a new species of the same rarity, preferring one nobody has. " +
+				"The highest-level holder of each species keeps it.",
+			"Levels, nicknames, held items and prestige are all kept.",
+		],
+		"Reroll",
+	);
+	if (!ok) return;
+
+	// Seed the taken set with the keepers, then let compute fill the gaps.
+	const taken = new Set<string>();
+	for (const tag of keep) {
+		const mon = mons.find((m) => m.tag === tag);
+		if (!mon) continue;
+		const row = rowForSpecies(plugin.pool, mon.species);
+		if (row) taken.add(row.pokemon);
+	}
+
+	let rerolled = 0;
+	for (const tag of reroll) {
+		const mon = mons.find((m) => m.tag === tag);
+		const existing = plugin.settings.pokemon[tag];
+		if (!mon || !existing) continue;
+
+		const species = randomSpeciesForTier(plugin.pool, mon.tier, taken);
+		if (!species) continue;
+
+		const row = rowForSpecies(plugin.pool, species);
+		if (row) taken.add(row.pokemon);
+
+		plugin.settings.pokemon[tag] = {
+			...existing,
+			species,
+			// An everstone froze a species that no longer applies.
+			everstoneSpecies: undefined,
+			everstone: undefined,
+		};
+		rerolled++;
+	}
+
+	await plugin.saveSettings();
+	await plugin.refresh({ silent: true, quiet: true, deferStarters: true });
+	plugin.sounds.play("trade");
+	new Notice(`Pokemanki: rerolled ${rerolled} duplicate ${rerolled === 1 ? "Pokémon" : "Pokémon"}.`);
 }
 
 export async function resetCommand(plugin: PokemankiPlugin): Promise<void> {

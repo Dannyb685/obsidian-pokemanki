@@ -52,6 +52,9 @@ function settingsWith(overrides: Partial<PokemankiSettings> = {}): PokemankiSett
 		...DEFAULT_SETTINGS,
 		tierThresholds: [...DEFAULT_SETTINGS.tierThresholds],
 		singleLineSeparators: [...DEFAULT_SETTINGS.singleLineSeparators],
+		// Fixtures are deliberately one or two cards; the real floor is covered
+		// by its own section.
+		minCardsPerTag: 1,
 		pokemon: {},
 		...overrides,
 	};
@@ -186,6 +189,31 @@ check(
 		return row?.tier !== "S";
 	})),
 );
+
+section("Small tags are ignored");
+{
+	const tenCards = Array.from({ length: 10 }, () => 30);
+	const nineCards = Array.from({ length: 9 }, () => 30);
+
+	equal(
+		"a tag under the floor gets no Pokémon",
+		(await computeOne(nineCards, null, { minCardsPerTag: 10 }, alwaysBulbasaur)) === undefined,
+		true,
+	);
+	check(
+		"a tag on the floor does",
+		(await computeOne(tenCards, null, { minCardsPerTag: 10 }, alwaysBulbasaur)) !== undefined,
+	);
+	check(
+		"a floor of 1 keeps everything",
+		(await computeOne([30], null, { minCardsPerTag: 1 }, alwaysBulbasaur)) !== undefined,
+	);
+	check(
+		"the floor applies even to a tag that already has a Pokémon",
+		(await computeOne(nineCards, { species: "Pidgey", level: 20 }, { minCardsPerTag: 10 })) ===
+			undefined,
+	);
+}
 
 section("Species assignment avoids duplicates");
 {

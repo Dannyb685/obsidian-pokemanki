@@ -143,6 +143,10 @@ export async function computePokemon(
 	for (const stat of stats) {
 		const cardCount = stat.intervals.length;
 		if (cardCount === 0) continue;
+		// A tag with a handful of cards isn't a deck, it's a label. Without a
+		// floor, every stray one-card tag claims a Pokémon and the collection
+		// fills with near-identical commons.
+		if (cardCount < settings.minCardsPerTag) continue;
 
 		let level = levelFromIntervals(stat.intervals, curveFor(settings));
 		if (level < 1) continue;

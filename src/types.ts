@@ -64,6 +64,14 @@ export interface PokemankiSettings {
 	 * beneath it.
 	 */
 	groupByMostSpecificTag: boolean;
+	/**
+	 * Also treat the Spaced Repetition plugin's note-review tags as decks. Off by
+	 * default: those tags are a topic axis, and notes routinely carry both, which
+	 * double-counts their cards.
+	 */
+	includeNoteReviewTags: boolean;
+	/** Tags with fewer cards than this get no Pokémon at all. */
+	minCardsPerTag: number;
 
 	/** Card-count cutoffs for rarity tiers F/E/D/C/B/A. */
 	tierThresholds: [number, number, number, number, number];
@@ -134,6 +142,8 @@ export const DEFAULT_SETTINGS: PokemankiSettings = {
 	autoDiscover: true,
 	autoDiscoverRoot: "flashcards",
 	groupByMostSpecificTag: true,
+	includeNoteReviewTags: false,
+	minCardsPerTag: 10,
 
 	tierThresholds: [100, 250, 500, 750, 1000],
 	levelCurve: "logarithmic",

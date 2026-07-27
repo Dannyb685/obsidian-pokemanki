@@ -1,5 +1,5 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
-import { resetSetting } from "./actions";
+import { rerollDuplicatesCommand, resetSetting } from "./actions";
 import { cardValue, curveFor } from "./compute";
 import { confirm } from "./modals";
 import {
@@ -155,6 +155,53 @@ export class PokemankiSettingTab extends PluginSettingTab {
 					area.inputEl.rows = 6;
 				});
 		}
+
+		new Setting(containerEl)
+			.setName("Minimum cards per tag")
+			.setDesc(
+				"Tags with fewer cards than this get no Pokémon. Without a floor every " +
+					"one-card tag claims one, and the collection fills with near-identical commons.",
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder("10")
+					.setValue(String(this.plugin.settings.minCardsPerTag))
+					.onChange(async (value) => {
+						const parsed = Number.parseInt(value, 10);
+						if (!Number.isFinite(parsed) || parsed < 1) return;
+						this.plugin.settings.minCardsPerTag = parsed;
+						await this.commit();
+					}),
+			);
+
+		if (this.plugin.settings.syncFromSrPlugin && this.plugin.srConfig.available) {
+			new Setting(containerEl)
+				.setName("Also track note-review tags")
+				.setDesc(
+					`Treat the Spaced Repetition plugin's note-review tags (${this.plugin.srConfig.noteTags
+						.map((t) => `#${t}`)
+						.join(", ")}) as decks too. Usually a bad idea: they are a topic axis, and a ` +
+						"note filed under both gets its cards counted twice.",
+				)
+				.addToggle((toggle) =>
+					toggle
+						.setValue(this.plugin.settings.includeNoteReviewTags)
+						.onChange(async (value) => {
+							this.plugin.settings.includeNoteReviewTags = value;
+							await this.commit(true);
+						}),
+				);
+		}
+
+		new Setting(containerEl)
+			.setName("Reroll duplicates")
+			.setDesc(
+				"Give a fresh species to every Pokémon that shares one with another tag, " +
+					"keeping levels, nicknames, held items and prestige.",
+			)
+			.addButton((btn) =>
+				btn.setButtonText("Reroll").onClick(() => void rerollDuplicatesCommand(this.plugin)),
+			);
 
 		const tracked = this.plugin.trackedTags;
 		new Setting(containerEl).setName("Currently tracking").setDesc(

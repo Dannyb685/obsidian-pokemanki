@@ -3,6 +3,7 @@ import {
 	giveItemCommand,
 	nicknameCommand,
 	prestigeCommand,
+	rerollDuplicatesCommand,
 	resetCommand,
 	takeItemCommand,
 	tradesCommand,
@@ -201,6 +202,11 @@ export default class PokemankiPlugin extends Plugin {
 			});
 		}
 
+		this.addCommand({
+			id: "reroll-duplicates",
+			name: "Reroll duplicate Pokémon",
+			callback: () => void rerollDuplicatesCommand(this),
+		});
 		this.addCommand({
 			id: "reset",
 			name: "Reset Pokémon",

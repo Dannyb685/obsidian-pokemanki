@@ -181,10 +181,18 @@ export function resolveTrackedTags(
 		return unique(settings.trackedTags.map(normalizeTag).filter(Boolean));
 	}
 
-	// When syncing, follow whatever roots the SR plugin is actually using.
+	/*
+	 * Only the flashcard tags are treated as decks. The Spaced Repetition
+	 * plugin's note-review tags (`#review/...`) are a topic axis, not a deck
+	 * one: a single note is routinely filed under both, so tracking them
+	 * together double-counts its cards and buries you in one-card Pokémon.
+	 */
 	const roots =
 		settings.syncFromSrPlugin && srConfig?.available
-			? unique([...srConfig.flashcardTags, ...srConfig.noteTags])
+			? unique([
+					...srConfig.flashcardTags,
+					...(settings.includeNoteReviewTags ? srConfig.noteTags : []),
+				])
 			: [normalizeTag(settings.autoDiscoverRoot)];
 	const active = roots.filter(Boolean);
 

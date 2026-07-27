@@ -61,6 +61,16 @@ which is what makes eggs reachable:
 | One card at a 1-year interval | 72.4 | Nearly there |
 | One card at a 10-year interval | 100 | Mastered |
 
+Only the Spaced Repetition plugin's **flashcard** tags (`#flashcards` by
+default) are treated as decks. Its note-review tags (`#review/...`) are a topic
+axis — a note is routinely filed under both — so counting them as decks would
+double-count that note's cards and bury you in one-card Pokémon. They can be
+switched on if you really want them.
+
+Tags below **minimum cards per tag** (10 by default) get no Pokémon at all. A
+tag with two cards is a label, not a deck, and without a floor every stray one
+claims a Pokémon of its own.
+
 Every note counts towards its **most specific** tag, so a note tagged
 `#flashcards/renal` trains the renal Pokémon while one tagged plainly
 `#flashcards` trains the parent. Nothing is counted twice and no note is
@@ -183,8 +193,10 @@ the effect is a hue rotation on the normal one.
 
 ## Settings
 
-- **Tags** — auto-discover every tag under a root tag, or list tags by hand, and
-  whether notes group by their most specific tag.
+- **Tags** — auto-discover every tag under a root tag, or list tags by hand,
+  whether notes group by their most specific tag, the minimum cards a tag needs
+  to earn a Pokémon, whether the Spaced Repetition plugin's note-review tags
+  count as decks, and a button to reroll duplicate species.
 - **While reviewing** — the companion panel and its corner, whether evolutions
   interrupt or wait for the recap, the session recap, and the status bar item.
 - **Cards** — "Match the Spaced Repetition plugin" reads separators, cloze
@@ -258,7 +270,7 @@ Upstream bugs fixed along the way:
 
 ```bash
 npm install
-npm test        # 185 checks over the ported game logic, no Obsidian needed
+npm test        # 189 checks over the ported game logic, no Obsidian needed
 npm run build   # typecheck + production bundle
 npm run dev     # watching build
 npm run gen-data
