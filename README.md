@@ -1,0 +1,199 @@
+# Pokemanki for Obsidian
+
+Catch and train Pokémon as you review your spaced-repetition flashcards.
+
+This is a port of [Pokemanki](https://github.com/sivchinniah/Pokemanki), the Anki
+add-on by Siven Chinniah. Anki gave you a Pokémon per deck that levelled up as
+you reviewed its cards; this gives you a Pokémon per **tag**, levelled from the
+review intervals recorded by the
+[Spaced Repetition](https://github.com/st3v3nmw/obsidian-spaced-repetition)
+plugin.
+
+> **Keep this repository private.** The 744 bundled sprites are Nintendo /
+> Creatures Inc. / GAME FREAK property. See [Licensing](#licensing).
+
+## Requirements
+
+- Obsidian 1.4.0 or newer
+- The **Spaced Repetition** plugin, with cards you've actually reviewed
+
+Without review data there are no intervals to read, so there are no Pokémon.
+
+## How it works
+
+Each tracked tag is a "deck". Its cards' review intervals decide the level of
+its Pokémon, and how many cards it has decides how rare that Pokémon can be.
+
+| Anki (original) | Obsidian (this port) |
+| --- | --- |
+| Lowest-level deck (no subdecks) | Leaf-most tag under a root tag, e.g. `#flashcards/spanish/verbs` |
+| Card review interval, in days | `<!--SR:!2024-01-01,4,270-->` interval, plus `sr-interval` frontmatter |
+| New card (interval 0) | A card with no scheduling comment yet |
+| Deck card count | Cards found under the tag |
+
+Level is the original formula, unchanged:
+
+```
+level = mean( 100 * sqrt(interval_days / 100) ) + 0.5     capped at 100
+```
+
+The square root means long intervals still raise your level but with
+diminishing returns, so a deck of mature cards doesn't run away from one you're
+actively learning. New cards count as interval 0 and hold the level down until
+you review them — which is what makes eggs reachable:
+
+| Group state | Level | Result |
+| --- | --- | --- |
+| Nothing reviewed yet | 0.5 | No Pokémon — you haven't started this deck |
+| 1 of 10 cards reviewed once | 1.5 | An egg |
+| One card at a 1-day interval | 10.5 | Hatched |
+| One card at a 100-day interval | 100 | Maxed out |
+
+Below level 5 you have an egg, which hatches as you review. Above a species'
+evolution thresholds it evolves. Rarity tiers come from card count, defaulting
+to the original cutoffs of 100 / 250 / 500 / 750 / 1000 for tiers E / D / C / B / A —
+a tag at the top tier gets to pick a starter.
+
+## Installing
+
+Not in the community plugin list, and it shouldn't be (see
+[Licensing](#licensing)). Install it by hand:
+
+```bash
+git clone <your-private-remote> obsidian-pokemanki
+cd obsidian-pokemanki
+npm install
+npm run build
+```
+
+Then copy `main.js`, `manifest.json`, `styles.css` and the `assets/` folder into
+`<your-vault>/.obsidian/plugins/obsidian-pokemanki/`, and enable Pokemanki in
+Obsidian's community plugin settings. Sprites are read from `assets/` at
+runtime, so that folder has to come along.
+
+To develop against a vault directly, clone into
+`<your-vault>/.obsidian/plugins/obsidian-pokemanki/` and run `npm run dev` for a
+watching build.
+
+## Using it
+
+Open the Pokémon view from the ribbon (the sparkles icon) or the
+**Pokemanki: Open Pokémon view** command. Levels recompute automatically a few
+seconds after your notes change, and on demand from the refresh button.
+
+Commands, all prefixed **Pokemanki:**
+
+| Command | What it does |
+| --- | --- |
+| Open Pokémon view | Opens the grid |
+| Refresh Pokémon | Rescans the vault now |
+| Nickname a Pokémon | Sets or clears a nickname |
+| Trade Pokémon | Three offers a day, swapping species at the same level |
+| Prestige / Unprestige a Pokémon | At level 60+, drops the displayed level by 50 and lifts the level cap |
+| Give / Take Everstone | Freezes the current form, so it stops evolving |
+| Give / Take Mega Stone | Shows the mega form, where one exists |
+| Give / Take Alolan Passport | Shows the Alolan form, where one exists |
+| Reset Pokémon | Forgets every Pokémon, nickname, item and prestige |
+
+An everstoned Pikachu wears one of Ash's caps, as it did upstream.
+
+## Settings
+
+- **Tags** — auto-discover every tag under a root tag (default `flashcards`), or
+  list tags by hand. "Only leaf tags" reproduces Anki's lowest-level-deck rule.
+- **Cards** — whether note-level reviews count, which single-line separators to
+  match (keep these in sync with the Spaced Repetition plugin), and whether
+  `==cloze==` / `{{cloze}}` deletions count.
+- **Rarity** — the five card-count thresholds.
+- **Generations** — enable gens 2–5 and the gen-4 evolution lines, and choose X
+  or Y mega forms for Charizard and Mewtwo. Turning a generation off retires its
+  species; anything you own from it is replaced at the same rarity on the next
+  refresh.
+- **Behaviour** — automatic refresh and level-up notices.
+
+State lives in the plugin's own `data.json`, not in your vault's notes.
+
+## Differences from the Anki original
+
+Faithfully ported: the level formula, rarity tiers, egg and hatching bands,
+evolution thresholds, the 100-level cap, prestige, the four held-item behaviours,
+nicknames, daily trades with their asymmetric tier table, and the notice wording.
+
+Deliberate changes:
+
+- **Tags instead of decks**, since Obsidian has no decks. Folder-based grouping
+  isn't implemented.
+- **Card counting is approximate.** Rather than reimplementing the Spaced
+  Repetition plugin's parser, the port counts single-line separators, multiline
+  `?` separators and cloze deletions, ignoring frontmatter and fenced code. Where
+  the count and the number of scheduling comments disagree, the larger wins and
+  the remainder is padded with new cards. This affects rarity tier and the level
+  average, so tune the separator setting if your deck sizes look wrong.
+- **CSS progress bars** replace the 20 bundled progress-bar PNGs, so they follow
+  your theme and stay sharp.
+- **No "decks vs tags" toggle, no threshold auto-recommendation, and no
+  move-to-top/bottom commands** — the last two were no-ops upstream that only
+  told you to restart Anki.
+
+Upstream bugs fixed along the way:
+
+- `Tyrantiar` in the gen-2 table is spelled `Tyranitar`, so a Larvitar reaching
+  level 55 no longer shows a broken image.
+- Alolan forms tested for a `_Alolan` sprite suffix while the files are named
+  `_Alola`, so the Alolan Passport never did anything. It works now.
+- Numbered variants (`Eevee3`, `Tyrogue2`, `Slowpoke2`) are stored with their
+  number intact. Upstream collapsed Tyrogue and Slowpoke to a bare name that
+  matches no data row, which silently rerolled the Pokémon or switched its
+  evolution line.
+- The gen-5 starter list was `["Snivy", "Tepig" "Oshawott"]` — a missing comma
+  that concatenated into one name. It now offers three.
+- Held-item sprite suffixes are validated before use instead of being
+  concatenated into filenames that may not exist.
+
+## Development
+
+```bash
+npm install
+npm test        # 77 checks over the ported game logic, no Obsidian needed
+npm run build   # typecheck + production bundle
+npm run dev     # watching build
+npm run gen-data
+```
+
+`npm run gen-data` regenerates `src/data/evolutions.ts` and
+`src/data/sprites.ts` from `scripts/pokemon_evolutions/*.csv` and
+`assets/pokemon_images/`. It fails if any species in the tables has no sprite,
+which is how the `Tyrantiar` typo surfaced. Don't edit the generated files.
+
+Layout:
+
+| Path | Role |
+| --- | --- |
+| `src/sr.ts` | Reads tags and Spaced Repetition intervals out of the vault |
+| `src/compute.ts` | The levelling engine — port of `compute.py` |
+| `src/species.ts` | Generation selection, tiers, evolution lookup |
+| `src/messages.ts` | Notice wording — port of `alertMsgText` |
+| `src/trades.ts` | Daily trade offers — port of `trades.py` |
+| `src/view.ts` | The Pokémon grid |
+| `src/actions.ts` | Nickname, items, prestige, trades, reset |
+| `src/settings.ts` | Settings tab |
+
+Tests stub the `obsidian` module (`tests/stub-obsidian.ts`) so the pure logic
+runs in Node; the UI layer isn't covered.
+
+## Licensing
+
+Pokémon is the intellectual property of Nintendo / Creatures Inc. / GAME FREAK
+inc. The sprites in `assets/pokemon_images/` are theirs, carried over from the
+original add-on. **This repository bundles them, so keep it private** — don't
+publish it and don't submit it to the Obsidian community plugin list, which
+would not accept it.
+
+The code is MIT licensed. See [LICENSE](LICENSE) for the original add-on's
+notices from Siven Chinniah and Yoonchae Lee (bluegreenmagick).
+
+## Credits
+
+Siven Chinniah for Pokemanki, "inspired by the big throbbing brain of Xander
+Schmidt and the fabulous hair of Ben Gorman"; Yoonchae Lee (bluegreenmagick) for
+the later Anki 2.1 work; st3v3nmw for the Spaced Repetition plugin this reads.

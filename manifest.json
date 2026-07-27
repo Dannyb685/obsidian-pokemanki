@@ -1,0 +1,10 @@
+{
+  "id": "obsidian-pokemanki",
+  "name": "Pokemanki",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Catch and train Pokémon as you review your spaced-repetition flashcards. A port of the Anki add-on Pokemanki.",
+  "author": "Ported from Pokemanki by Siven Chinniah",
+  "authorUrl": "https://github.com/sivchinniah/Pokemanki",
+  "isDesktopOnly": false
+}

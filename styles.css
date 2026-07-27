@@ -1,0 +1,205 @@
+/* Pokemanki */
+
+.pokemanki-view {
+	padding: var(--size-4-4);
+	overflow-y: auto;
+}
+
+.pokemanki-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	flex-wrap: wrap;
+	margin-bottom: var(--size-4-4);
+}
+
+.pokemanki-header h2 {
+	margin: 0;
+}
+
+.pokemanki-header-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.pokemanki-count {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.pokemanki-refresh {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--size-2-2);
+	cursor: pointer;
+}
+
+.pokemanki-empty {
+	color: var(--text-muted);
+	max-width: 32em;
+}
+
+.pokemanki-empty .pokemanki-hint {
+	font-size: var(--font-ui-small);
+}
+
+.pokemanki-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	gap: var(--size-4-4);
+}
+
+.pokemanki-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-2-2);
+	padding: var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	text-align: center;
+}
+
+.pokemanki-art {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 120px;
+}
+
+.pokemanki-art img {
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+}
+
+.pokemanki-art-missing {
+	color: var(--text-faint);
+	font-size: 2.5em;
+}
+
+.pokemanki-name {
+	font-weight: var(--font-semibold);
+	line-height: 1.3;
+}
+
+.pokemanki-items {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: 6px;
+	vertical-align: middle;
+}
+
+.pokemanki-items img {
+	width: 18px;
+	height: 18px;
+}
+
+.pokemanki-tag {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	word-break: break-all;
+}
+
+.pokemanki-progress {
+	width: 100%;
+	height: 6px;
+	border-radius: var(--radius-s);
+	background-color: var(--background-modifier-border);
+	overflow: hidden;
+}
+
+.pokemanki-progress-fill {
+	height: 100%;
+	background-color: var(--interactive-accent);
+	transition: width 200ms ease-out;
+}
+
+/* Starter picker */
+
+.pokemanki-starter-row {
+	display: flex;
+	gap: var(--size-4-3);
+	justify-content: center;
+	flex-wrap: wrap;
+}
+
+.pokemanki-starter-card {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-2-2);
+	padding: var(--size-4-3);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	cursor: pointer;
+	transition: border-color 120ms ease-out;
+}
+
+.pokemanki-starter-card:hover {
+	border-color: var(--interactive-accent);
+}
+
+.pokemanki-starter-card img {
+	width: 110px;
+	height: 110px;
+	object-fit: contain;
+}
+
+.pokemanki-starter-name {
+	font-weight: var(--font-semibold);
+}
+
+/* Trades */
+
+.pokemanki-trade-row {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3);
+	padding: var(--size-4-2) 0;
+	border-top: 1px solid var(--background-modifier-border);
+	flex-wrap: wrap;
+}
+
+.pokemanki-trade-side {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 96px;
+}
+
+.pokemanki-trade-side img {
+	width: 72px;
+	height: 72px;
+	object-fit: contain;
+}
+
+.pokemanki-trade-name {
+	font-weight: var(--font-semibold);
+	font-size: var(--font-ui-small);
+}
+
+.pokemanki-trade-caption {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.pokemanki-trade-arrow {
+	color: var(--text-muted);
+	font-size: 1.5em;
+}
+
+.pokemanki-trade-controls {
+	margin-left: auto;
+}
+
+.pokemanki-trade-done {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}

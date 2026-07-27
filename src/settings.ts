@@ -1,0 +1,262 @@
+import { App, PluginSettingTab, Setting } from "obsidian";
+import { resetSetting } from "./actions";
+import { normalizeTag } from "./sr";
+import type PokemankiPlugin from "./main";
+
+const THRESHOLD_TIERS = ["E", "D", "C", "B", "A"] as const;
+
+export class PokemankiSettingTab extends PluginSettingTab {
+	constructor(
+		app: App,
+		private plugin: PokemankiPlugin,
+	) {
+		super(app, plugin);
+	}
+
+	display(): void {
+		const { containerEl } = this;
+		containerEl.empty();
+
+		this.addTagSettings(containerEl);
+		this.addCardSettings(containerEl);
+		this.addTierSettings(containerEl);
+		this.addGenerationSettings(containerEl);
+		this.addBehaviourSettings(containerEl);
+
+		new Setting(containerEl).setName("Danger zone").setHeading();
+		resetSetting(this.plugin, containerEl);
+	}
+
+	private async commit(rerender = false): Promise<void> {
+		await this.plugin.saveSettings();
+		await this.plugin.refresh({ silent: true });
+		if (rerender) this.display();
+	}
+
+	private addTagSettings(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName("Tags").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text:
+				"Each tracked tag gets its own Pokémon, the way each deck did in Anki. " +
+				"The number of cards under a tag decides how rare its Pokémon can be.",
+		});
+
+		new Setting(containerEl)
+			.setName("Discover tags automatically")
+			.setDesc("Track every tag under a root tag instead of listing them by hand.")
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.autoDiscover).onChange(async (value) => {
+					this.plugin.settings.autoDiscover = value;
+					await this.commit(true);
+				}),
+			);
+
+		if (this.plugin.settings.autoDiscover) {
+			new Setting(containerEl)
+				.setName("Root tag")
+				.setDesc(
+					'Tag to search under, without the "#". Leave blank to track every tag in the vault.',
+				)
+				.addText((text) =>
+					text
+						.setPlaceholder("flashcards")
+						.setValue(this.plugin.settings.autoDiscoverRoot)
+						.onChange(async (value) => {
+							this.plugin.settings.autoDiscoverRoot = normalizeTag(value);
+							await this.commit();
+						}),
+				);
+
+			new Setting(containerEl)
+				.setName("Only leaf tags")
+				.setDesc(
+					"Track the most specific tags only, so #flashcards/spanish/verbs gets a Pokémon " +
+						"but #flashcards/spanish does not. This mirrors Anki's lowest-level deck rule.",
+				)
+				.addToggle((toggle) =>
+					toggle.setValue(this.plugin.settings.leafTagsOnly).onChange(async (value) => {
+						this.plugin.settings.leafTagsOnly = value;
+						await this.commit();
+					}),
+				);
+		} else {
+			new Setting(containerEl)
+				.setName("Tracked tags")
+				.setDesc('One tag per line, without the "#". Subtags count towards their parent.')
+				.addTextArea((area) => {
+					area
+						.setPlaceholder("flashcards/spanish\nflashcards/anatomy")
+						.setValue(this.plugin.settings.trackedTags.join("\n"))
+						.onChange(async (value) => {
+							this.plugin.settings.trackedTags = value
+								.split("\n")
+								.map(normalizeTag)
+								.filter(Boolean);
+							await this.commit();
+						});
+					area.inputEl.rows = 6;
+				});
+		}
+
+		const tracked = this.plugin.trackedTags;
+		new Setting(containerEl).setName("Currently tracking").setDesc(
+			tracked.length ? tracked.map((t) => `#${t}`).join(", ") : "Nothing yet.",
+		);
+	}
+
+	private addCardSettings(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName("Cards").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text:
+				"Levels come from the review intervals recorded by the Spaced Repetition plugin. " +
+				"Cards that exist but have never been reviewed count as new and hold the level down, " +
+				"exactly as they did in Anki.",
+		});
+
+		new Setting(containerEl)
+			.setName("Count note-level reviews")
+			.setDesc(
+				"Treat a note with sr-due / sr-interval frontmatter as one extra card. " +
+					"Notes that have never been reviewed at note level are ignored either way.",
+			)
+			.addToggle((toggle) =>
+				toggle
+					.setValue(this.plugin.settings.includeNoteLevelReviews)
+					.onChange(async (value) => {
+						this.plugin.settings.includeNoteLevelReviews = value;
+						await this.commit();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Single-line card separators")
+			.setDesc(
+				"Comma-separated. Match these to the separators configured in the Spaced Repetition plugin.",
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder("::, :::")
+					.setValue(this.plugin.settings.singleLineSeparators.join(", "))
+					.onChange(async (value) => {
+						const separators = value
+							.split(",")
+							.map((s) => s.trim())
+							.filter(Boolean);
+						this.plugin.settings.singleLineSeparators = separators.length
+							? separators
+							: ["::", ":::"];
+						await this.commit();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Count cloze deletions")
+			.setDesc("Treat ==highlights== and {{curly braces}} as cards.")
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.countClozeCards).onChange(async (value) => {
+					this.plugin.settings.countClozeCards = value;
+					await this.commit();
+				}),
+			);
+	}
+
+	private addTierSettings(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName("Rarity").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text:
+				"Card counts at which a tag earns a rarer Pokémon. A tag below the first threshold " +
+				"gets a common (tier F) species; a tag at or above the last gets a starter.",
+		});
+
+		THRESHOLD_TIERS.forEach((tier, index) => {
+			new Setting(containerEl)
+				.setName(`Tier ${tier} threshold`)
+				.setDesc(`Cards needed for a tier ${tier} Pokémon.`)
+				.addText((text) =>
+					text
+						.setValue(String(this.plugin.settings.tierThresholds[index]))
+						.onChange(async (value) => {
+							const parsed = Number.parseInt(value, 10);
+							if (!Number.isFinite(parsed) || parsed < 1) return;
+							this.plugin.settings.tierThresholds[index] = parsed;
+							await this.commit();
+						}),
+				);
+		});
+	}
+
+	private addGenerationSettings(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName("Generations").setHeading();
+		containerEl.createEl("p", {
+			cls: "setting-item-description",
+			text:
+				"Turning a generation off retires its species. Any Pokémon you already have from a " +
+				"disabled generation is replaced with a new one of the same rarity on the next refresh.",
+		});
+
+		const toggles: Array<[keyof typeof this.plugin.settings, string, string]> = [
+			["gen2", "Generation 2", "Johto species."],
+			["gen3", "Generation 3", "Hoenn species."],
+			["gen4", "Generation 4", "Sinnoh species."],
+			["gen5", "Generation 5", "Unova species."],
+			[
+				"gen4Evolutions",
+				"Generation 4 evolutions",
+				"Later evolutions of earlier species, such as Magmortar and Roserade.",
+			],
+		];
+
+		for (const [key, name, desc] of toggles) {
+			new Setting(containerEl)
+				.setName(name)
+				.setDesc(desc)
+				.addToggle((toggle) =>
+					toggle.setValue(this.plugin.settings[key] as boolean).onChange(async (value) => {
+						(this.plugin.settings[key] as boolean) = value;
+						this.plugin.rebuildPool();
+						await this.commit();
+					}),
+				);
+		}
+
+		new Setting(containerEl)
+			.setName("Mega evolution form")
+			.setDesc("Which mega form to show for Charizard and Mewtwo.")
+			.addDropdown((dropdown) =>
+				dropdown
+					.addOptions({ X: "X", Y: "Y" })
+					.setValue(this.plugin.settings.megaXOrY)
+					.onChange(async (value) => {
+						this.plugin.settings.megaXOrY = value === "Y" ? "Y" : "X";
+						await this.commit();
+					}),
+			);
+	}
+
+	private addBehaviourSettings(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName("Behaviour").setHeading();
+
+		new Setting(containerEl)
+			.setName("Refresh automatically")
+			.setDesc("Recompute levels shortly after your notes change.")
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.autoRefresh).onChange(async (value) => {
+					this.plugin.settings.autoRefresh = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Show notices")
+			.setDesc("Announce level ups, hatches and evolutions.")
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.showNotices).onChange(async (value) => {
+					this.plugin.settings.showNotices = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+	}
+}

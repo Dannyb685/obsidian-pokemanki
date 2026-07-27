@@ -1,0 +1,507 @@
+/*
+ * Checks the ported game logic against the behaviour of the original Anki
+ * add-on. Run with `npm test`.
+ */
+import { computePokemon, levelFromIntervals } from "../src/compute";
+import { levelChangeMessage } from "../src/messages";
+import {
+	buildSpeciesPool,
+	generationFiles,
+	randomSpeciesForTier,
+	rowForSpecies,
+	tierForCardCount,
+} from "../src/species";
+import { countCardUnits, scheduledIntervals } from "../src/sr";
+import { generateTrades } from "../src/trades";
+import { DEFAULT_SETTINGS, DisplayMon, MonState, PokemankiSettings } from "../src/types";
+
+let failures = 0;
+let checks = 0;
+
+function check(name: string, condition: boolean, detail = ""): void {
+	checks++;
+	if (condition) {
+		console.log(`  ok   ${name}`);
+	} else {
+		failures++;
+		console.error(`  FAIL ${name}${detail ? ` — ${detail}` : ""}`);
+	}
+}
+
+function equal<T>(name: string, actual: T, expected: T): void {
+	check(name, actual === expected, `expected ${String(expected)}, got ${String(actual)}`);
+}
+
+function section(title: string): void {
+	console.log(`\n${title}`);
+}
+
+function settingsWith(overrides: Partial<PokemankiSettings> = {}): PokemankiSettings {
+	return {
+		...DEFAULT_SETTINGS,
+		tierThresholds: [...DEFAULT_SETTINGS.tierThresholds],
+		singleLineSeparators: [...DEFAULT_SETTINGS.singleLineSeparators],
+		pokemon: {},
+		...overrides,
+	};
+}
+
+const noStarter = async () => null;
+const alwaysBulbasaur = async () => "Bulbasaur";
+
+/** Runs one tag's worth of intervals through the engine. */
+async function computeOne(
+	intervals: number[],
+	state: MonState | null,
+	overrides: Partial<PokemankiSettings> = {},
+	chooseStarter = noStarter,
+): Promise<DisplayMon | undefined> {
+	const settings = settingsWith({
+		...overrides,
+		pokemon: state ? { "flashcards/test": state } : {},
+	});
+	const pool = buildSpeciesPool(settings);
+	const result = await computePokemon(
+		[{ tag: "flashcards/test", intervals, noteCount: 1 }],
+		settings,
+		pool,
+		chooseStarter,
+	);
+	return result.mons[0];
+}
+
+// ------------------------------------------------------------------ levelling
+
+section("Level formula (100 * sqrt(ivl/100), averaged, +0.5)");
+equal("no cards is level 0", levelFromIntervals([]), 0);
+equal("a single 100-day card", levelFromIntervals([100]), 100.5);
+equal("a single 25-day card", levelFromIntervals([25]), 50.5);
+equal("all-new cards stay below level 1", levelFromIntervals([0, 0, 0]), 0.5);
+equal(
+	"new cards drag the average down",
+	levelFromIntervals([100, 0]),
+	50.5,
+);
+check(
+	"a mature deck beats a young one",
+	levelFromIntervals([400, 400]) > levelFromIntervals([100, 100]),
+);
+
+section("Rarity tiers from card count");
+const thresholds = DEFAULT_SETTINGS.tierThresholds;
+equal("99 cards", tierForCardCount(99, thresholds), "F");
+equal("100 cards", tierForCardCount(100, thresholds), "E");
+equal("250 cards", tierForCardCount(250, thresholds), "D");
+equal("500 cards", tierForCardCount(500, thresholds), "C");
+equal("750 cards", tierForCardCount(750, thresholds), "B");
+equal("1000 cards", tierForCardCount(1000, thresholds), "A");
+
+// ------------------------------------------------------------------- species
+
+section("Species pool and generation selection");
+const fullSettings = settingsWith();
+const fullPool = buildSpeciesPool(fullSettings);
+equal(
+	"all generations enabled loads 7 tables",
+	generationFiles(fullSettings).length,
+	7,
+);
+equal(
+	"gen 1 only, no gen-4 evolutions, loads 2 tables",
+	generationFiles(
+		settingsWith({ gen2: false, gen3: false, gen4: false, gen5: false, gen4Evolutions: false }),
+	).length,
+	2,
+);
+check("pool has species in every tier", ["A", "B", "C", "D", "E", "F"].every(
+	(tier) => (fullPool.byTier[tier] ?? []).length > 0,
+));
+check(
+	"no S-tier species is randomly assignable",
+	Object.values(fullPool.byTier).every((list) => list.every((name) => {
+		const row = fullPool.rowFor.get(name);
+		return row?.tier !== "S";
+	})),
+);
+
+section("Evolution rows resolve from any stage of a line");
+equal("base name", rowForSpecies(fullPool, "Pidgey")?.pokemon, "Pidgey");
+equal("first evolution", rowForSpecies(fullPool, "Pidgeotto")?.pokemon, "Pidgey");
+equal("second evolution", rowForSpecies(fullPool, "Pidgeot")?.pokemon, "Pidgey");
+equal(
+	"the Tyranitar typo is fixed",
+	rowForSpecies(fullPool, "Tyranitar")?.pokemon,
+	"Larvitar",
+);
+equal("unknown species", rowForSpecies(fullPool, "Missingno"), null);
+check(
+	"random tier pick stays in tier",
+	Array.from({ length: 50 }, () => randomSpeciesForTier(fullPool, "F")).every(
+		(name) => name !== null && fullPool.rowFor.get(name)?.tier === "F",
+	),
+);
+
+// ------------------------------------------------------------------- forms
+
+section("Eggs, evolution and level cap");
+// A group you've barely started - one card reviewed, the rest still new -
+// averages out to level 1.5, which is the egg band. This is how Anki's
+// fractional learning intervals used to land you an egg.
+const barelyStarted = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+const eggState: MonState = { species: "Pidgey", level: 0 };
+
+const egg = await computeOne(barelyStarted, eggState);
+equal("a barely-started group is an egg", egg?.level, 1.5);
+equal("level under 5 is an egg", egg?.displaySpecies, "Egg");
+equal("egg sprite", egg?.spriteName, "Egg");
+check("egg is flagged", egg?.isEgg === true);
+
+const untouched = await computeOne([0, 0, 0, 0], null);
+equal(
+	"a group with nothing reviewed yet gets no Pokémon",
+	untouched,
+	undefined,
+);
+
+const hatched = await computeOne([100], { species: "Pidgey", level: 3 });
+equal("above the first threshold it evolves", hatched?.displaySpecies, "Pidgeot");
+
+const midEvolution = await computeOne([Math.pow(0.25, 2) * 100], {
+	species: "Pidgey",
+	level: 3,
+});
+equal("level 25.5 is the first evolution", midEvolution?.displaySpecies, "Pidgeotto");
+
+const capped = await computeOne([100000], { species: "Pidgey", level: 50 });
+equal("level is capped at 100", capped?.level, 100);
+
+const prestiged = await computeOne([100000], {
+	species: "Pidgey",
+	level: 50,
+	prestiged: true,
+});
+check("prestige lifts the cap", (prestiged?.level ?? 0) > 100);
+equal(
+	"prestige shows 50 levels lower",
+	prestiged?.shownLevel,
+	(prestiged?.level ?? 0) - 50,
+);
+
+section("Held items");
+const everstoned = await computeOne([100], {
+	species: "Pidgey",
+	level: 30,
+	everstone: true,
+	everstoneSpecies: "Pidgeotto",
+});
+equal("an everstone freezes the form", everstoned?.displaySpecies, "Pidgeotto");
+
+const mega = await computeOne([100], {
+	species: "Charizard",
+	level: 90,
+	megastone: true,
+});
+equal("mega form uses the X sprite by default", mega?.spriteName, "Charizard_MegaX");
+
+const megaY = await computeOne(
+	[100],
+	{ species: "Charizard", level: 90, megastone: true },
+	{ megaXOrY: "Y" },
+);
+equal("mega Y is selectable", megaY?.spriteName, "Charizard_MegaY");
+
+const alolan = await computeOne([100], {
+	species: "Ninetales",
+	level: 90,
+	alolan: true,
+});
+equal(
+	"Alolan form resolves (upstream looked for _Alolan and never matched)",
+	alolan?.spriteName,
+	"Ninetales_Alola",
+);
+
+const noMega = await computeOne([100], {
+	species: "Caterpie",
+	level: 90,
+	megastone: true,
+	everstone: true,
+	everstoneSpecies: "Caterpie",
+});
+equal(
+	"a species with no mega form keeps its normal sprite",
+	noMega?.spriteName,
+	"Caterpie",
+);
+
+section("Numbered variants keep their evolution line");
+// One card at a 1-day interval puts the group at level 10.5 - hatched, but
+// below Eevee's level-36 and Tyrogue's level-20 evolution thresholds.
+const eevee = await computeOne([1], { species: "Eevee3", level: 6 });
+equal("Eevee is displayed collapsed", eevee?.displaySpecies, "Eevee");
+equal("but keeps its variant sprite", eevee?.spriteName, "Eevee3");
+equal("and stores the variant, not the collapsed name", eevee?.species, "Eevee3");
+
+const flareon = await computeOne([Math.pow(0.4, 2) * 100], {
+	species: "Eevee3",
+	level: 10,
+});
+equal("Eevee3 evolves into Flareon", flareon?.displaySpecies, "Flareon");
+
+const tyrogue = await computeOne([1], { species: "Tyrogue2", level: 6 });
+equal("Tyrogue displays collapsed", tyrogue?.displaySpecies, "Tyrogue");
+equal("Tyrogue keeps its variant sprite", tyrogue?.spriteName, "Tyrogue2");
+equal(
+	"Tyrogue stores its variant (upstream clobbered this)",
+	tyrogue?.species,
+	"Tyrogue2",
+);
+
+section("Assignment");
+const skipped = await computeOne(Array(1200).fill(100), null);
+equal("declining a starter skips the tag", skipped, undefined);
+
+const starter = await computeOne(Array(1200).fill(100), null, {}, alwaysBulbasaur);
+check("a tier-A tag is offered a starter", starter !== undefined);
+equal("chosen starter is used", rowForSpecies(fullPool, starter!.species)?.pokemon, "Bulbasaur");
+
+const reassigned = await computeOne([100], { species: "Missingno", level: 40 });
+check("an unknown stored species is replaced", reassigned !== undefined);
+check("replacement is a real species", rowForSpecies(fullPool, reassigned!.species) !== null);
+
+// ------------------------------------------------------------------ notices
+
+section("Notices");
+equal(
+	"first catch",
+	levelChangeMessage({
+		storedSpecies: "Pidgey",
+		displaySpecies: "Pidgey",
+		level: 12,
+		previousLevel: 0,
+		prestiged: false,
+		alreadyAssigned: false,
+	}),
+	"You caught a Pidgey (Level 12)",
+);
+equal(
+	"first egg",
+	levelChangeMessage({
+		storedSpecies: "Pidgey",
+		displaySpecies: "Egg",
+		level: 2,
+		previousLevel: 0,
+		prestiged: false,
+		alreadyAssigned: false,
+	}),
+	"You found an egg!",
+);
+equal(
+	"egg progress",
+	levelChangeMessage({
+		storedSpecies: "Pidgey",
+		displaySpecies: "Egg",
+		level: 3,
+		previousLevel: 2,
+		prestiged: false,
+		alreadyAssigned: true,
+	}),
+	"Your egg moves occasionally. It should hatch soon.",
+);
+equal(
+	"hatching",
+	levelChangeMessage({
+		storedSpecies: "Pidgey",
+		displaySpecies: "Pidgey",
+		level: 5,
+		previousLevel: 4,
+		prestiged: false,
+		alreadyAssigned: true,
+	}),
+	"Your egg has hatched! It's a Pidgey!",
+);
+equal(
+	"evolution",
+	levelChangeMessage({
+		storedSpecies: "Pidgey",
+		displaySpecies: "Pidgeotto",
+		level: 19,
+		previousLevel: 18,
+		prestiged: false,
+		alreadyAssigned: true,
+	}),
+	"Your Pidgey has evolved into a Pidgeotto (Level 19)! (+1)",
+);
+equal(
+	"level up with a nickname",
+	levelChangeMessage({
+		storedSpecies: "Pidgey",
+		displaySpecies: "Pidgey",
+		nickname: "Rocky",
+		level: 12,
+		previousLevel: 10,
+		prestiged: false,
+		alreadyAssigned: true,
+	}),
+	"Your Rocky is now level 12! (+2)",
+);
+equal(
+	"prestiged level up counts from the shown level",
+	levelChangeMessage({
+		storedSpecies: "Pidgeot",
+		displaySpecies: "Pidgeot",
+		level: 70,
+		previousLevel: 69,
+		prestiged: true,
+		alreadyAssigned: true,
+	}),
+	"Pidgeot is now level 20! (+1)",
+);
+equal(
+	"no change is silent",
+	levelChangeMessage({
+		storedSpecies: "Pidgey",
+		displaySpecies: "Pidgey",
+		level: 12,
+		previousLevel: 12,
+		prestiged: false,
+		alreadyAssigned: true,
+	}),
+	null,
+);
+
+// ------------------------------------------------------- SR data extraction
+
+section("Spaced Repetition scheduling comments");
+equal(
+	"single card",
+	JSON.stringify(scheduledIntervals("Q::A\n<!--SR:!2021-08-11,4,270-->")),
+	JSON.stringify([4]),
+);
+equal(
+	"several cards in one block",
+	JSON.stringify(
+		scheduledIntervals("<!--SR:!2021-08-11,4,270!2021-08-13,15,270-->"),
+	),
+	JSON.stringify([4, 15]),
+);
+equal(
+	"legacy format without the bang",
+	JSON.stringify(scheduledIntervals("<!--SR:2021-08-11,7,270-->")),
+	JSON.stringify([7]),
+);
+equal(
+	"unscheduled note",
+	JSON.stringify(scheduledIntervals("Q::A")),
+	JSON.stringify([]),
+);
+equal(
+	"multiple comments across the note",
+	JSON.stringify(
+		scheduledIntervals("a::b\n<!--SR:!2021-01-01,3,250-->\nc::d\n<!--SR:!2021-01-02,9,250-->"),
+	),
+	JSON.stringify([3, 9]),
+);
+
+section("Card counting");
+const cardSettings = settingsWith();
+equal("single-line card", countCardUnits("Capital of France::Paris", cardSettings), 1);
+equal(
+	"reversed card",
+	countCardUnits("Capital of France:::Paris", cardSettings),
+	1,
+);
+equal(
+	"multiline card",
+	countCardUnits("Question text\n?\nAnswer text", cardSettings),
+	1,
+);
+equal(
+	"cloze deletions",
+	countCardUnits("The ==mitochondria== is the ==powerhouse==", cardSettings),
+	2,
+);
+equal(
+	"curly cloze",
+	countCardUnits("The {{mitochondria}} is the powerhouse", cardSettings),
+	1,
+);
+equal(
+	"cloze counting can be switched off",
+	countCardUnits(
+		"The ==mitochondria== is the powerhouse",
+		settingsWith({ countClozeCards: false }),
+	),
+	0,
+);
+equal(
+	"frontmatter is ignored",
+	countCardUnits("---\ntags::: x\nsr-due: 2021-01-01\n---\nQ::A", cardSettings),
+	1,
+);
+equal(
+	"fenced code is ignored",
+	countCardUnits("```ts\nconst a::b = 1;\ntype X = {{y}}\n```\nQ::A", cardSettings),
+	1,
+);
+equal(
+	"headings and quotes are ignored",
+	countCardUnits("# Heading::with colons\n> quote::here\nQ::A", cardSettings),
+	1,
+);
+equal(
+	"scheduling comments don't count as cards",
+	countCardUnits("Q::A\n<!--SR:!2021-08-11,4,270-->", cardSettings),
+	1,
+);
+
+// ---------------------------------------------------------------- trades
+
+section("Trades");
+const tradeMons: DisplayMon[] = [
+	{
+		tag: "flashcards/a",
+		species: "Pidgeotto",
+		displaySpecies: "Pidgeotto",
+		spriteName: "Pidgeotto",
+		level: 25,
+		shownLevel: 25,
+		isEgg: false,
+		prestiged: false,
+		everstone: false,
+		megastone: false,
+		alolan: false,
+		tier: "D",
+		cardCount: 300,
+	},
+];
+const trades = generateTrades(tradeMons, fullPool);
+equal("three offers a day", trades.offers.length, 3);
+check(
+	"every offer is for a Pokémon you own",
+	trades.offers.every((offer) => offer.tag === "flashcards/a"),
+);
+check(
+	"offered species could plausibly be at your level",
+	trades.offers.every((offer) => offer.have.loLevel < 25 && 25 < offer.have.hiLevel),
+);
+check(
+	"offered tiers are neighbours of yours",
+	trades.offers.every((offer) => ["C", "D", "E"].includes(offer.have.tier)),
+);
+equal(
+	"eggs get no offers",
+	generateTrades(
+		[{ ...tradeMons[0], isEgg: true, level: 3 }],
+		fullPool,
+	).offers.length,
+	0,
+);
+
+// ---------------------------------------------------------------- summary
+
+console.log(`\n${checks - failures}/${checks} checks passed`);
+if (failures) {
+	console.error(`${failures} failing`);
+	process.exit(1);
+}

@@ -1,0 +1,30 @@
+{
+  "name": "obsidian-pokemanki",
+  "version": "1.0.0",
+  "description": "Catch and train Pokémon as you review your Obsidian spaced-repetition flashcards.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "gen-data": "node scripts/gen-data.mjs",
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit --skipLibCheck",
+    "test": "node scripts/test.mjs"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "spaced-repetition",
+    "pokemon",
+    "gamification"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "builtin-modules": "^3.3.0",
+    "esbuild": "^0.20.0",
+    "obsidian": "^1.4.11",
+    "tslib": "^2.6.2",
+    "typescript": "^5.3.3"
+  }
+}
