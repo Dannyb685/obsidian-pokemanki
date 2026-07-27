@@ -2,8 +2,8 @@
  * Checks the ported game logic against the behaviour of the original Anki
  * add-on. Run with `npm test`.
  */
-import { computePokemon, levelFromIntervals } from "../src/compute";
-import { levelChangeMessage } from "../src/messages";
+import { computePokemon, isShiny, levelFromIntervals } from "../src/compute";
+import { classifyChange, levelChangeMessage } from "../src/messages";
 import {
 	buildSpeciesPool,
 	generationFiles,
@@ -369,6 +369,122 @@ equal(
 	}),
 	null,
 );
+
+// ------------------------------------------------------------------ events
+
+section("Change classification (drives which animation plays)");
+const kindOf = (ctx: Parameters<typeof classifyChange>[0]) => classifyChange(ctx)?.kind ?? null;
+const base = { prestiged: false, alreadyAssigned: true };
+
+equal(
+	"a brand new Pokémon is caught",
+	kindOf({
+		...base,
+		alreadyAssigned: false,
+		storedSpecies: "Pidgey",
+		displaySpecies: "Pidgey",
+		level: 12,
+		previousLevel: 0,
+	}),
+	"caught",
+);
+equal(
+	"a brand new egg is found",
+	kindOf({
+		...base,
+		alreadyAssigned: false,
+		storedSpecies: "Pidgey",
+		displaySpecies: "Egg",
+		level: 2,
+		previousLevel: 0,
+	}),
+	"egg-found",
+);
+equal(
+	"an egg crossing a beat reports progress",
+	kindOf({ ...base, storedSpecies: "Pidgey", displaySpecies: "Egg", level: 3, previousLevel: 2 }),
+	"egg-progress",
+);
+equal(
+	"an egg that hasn't crossed a beat is silent",
+	kindOf({ ...base, storedSpecies: "Pidgey", displaySpecies: "Egg", level: 3, previousLevel: 3 }),
+	null,
+);
+equal(
+	"crossing level 5 hatches",
+	kindOf({ ...base, storedSpecies: "Pidgey", displaySpecies: "Pidgey", level: 6, previousLevel: 4 }),
+	"hatched",
+);
+equal(
+	"a changed form evolves",
+	kindOf({
+		...base,
+		storedSpecies: "Pidgey",
+		displaySpecies: "Pidgeotto",
+		level: 19,
+		previousLevel: 18,
+	}),
+	"evolved",
+);
+equal(
+	"a same-form gain is a level up",
+	kindOf({ ...base, storedSpecies: "Pidgey", displaySpecies: "Pidgey", level: 14, previousLevel: 12 }),
+	"level-up",
+);
+
+section("Events carry both sprites, so cinematics can cross-fade");
+async function eventsFor(
+	intervals: number[],
+	state: MonState,
+	overrides: Partial<PokemankiSettings> = {},
+) {
+	const settings = settingsWith({ ...overrides, pokemon: { "flashcards/test": state } });
+	const result = await computePokemon(
+		[{ tag: "flashcards/test", intervals, noteCount: 1 }],
+		settings,
+		buildSpeciesPool(settings),
+		noStarter,
+	);
+	return result.events;
+}
+
+const evolveEvents = await eventsFor([6.25], { species: "Pidgey", level: 10 });
+equal("one event", evolveEvents.length, 1);
+equal("kind", evolveEvents[0]?.kind, "evolved");
+equal("from sprite is the previous form", evolveEvents[0]?.fromSprite, "Pidgey");
+equal("to sprite is the new form", evolveEvents[0]?.toSprite, "Pidgeotto");
+equal("gain is reported", evolveEvents[0]?.gain, 15);
+
+const hatchEvents = await eventsFor([1], { species: "Pidgey", level: 4 });
+equal("hatching animates out of the egg", hatchEvents[0]?.fromSprite, "Egg");
+equal("and into the species", hatchEvents[0]?.toSprite, "Pidgey");
+
+equal(
+	"notices can be switched off entirely",
+	(await eventsFor([6.25], { species: "Pidgey", level: 10 }, { showNotices: false })).length,
+	0,
+);
+
+section("Shinies");
+check(
+	"the roll is deterministic for a tag",
+	isShiny("flashcards/spanish", 40) === isShiny("flashcards/spanish", 40),
+);
+equal("a rate of 0 disables shinies", isShiny("flashcards/spanish", 0), false);
+equal("a rate of 1 makes everything shiny", isShiny("flashcards/anything", 1), true);
+{
+	// Roughly one in N, over enough tags to be meaningful.
+	const sample = 4000;
+	const rate = 40;
+	let shinies = 0;
+	for (let i = 0; i < sample; i++) if (isShiny(`tag/${i}`, rate)) shinies++;
+	const ratio = shinies / sample;
+	check(
+		"a rate of 40 lands near 1-in-40",
+		ratio > 0.012 && ratio < 0.038,
+		`got ${(ratio * 100).toFixed(2)}%`,
+	);
+}
 
 // ------------------------------------------------------- SR data extraction
 

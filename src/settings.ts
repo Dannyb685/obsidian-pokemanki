@@ -21,6 +21,7 @@ export class PokemankiSettingTab extends PluginSettingTab {
 		this.addCardSettings(containerEl);
 		this.addTierSettings(containerEl);
 		this.addGenerationSettings(containerEl);
+		this.addFeelSettings(containerEl);
 		this.addBehaviourSettings(containerEl);
 
 		new Setting(containerEl).setName("Danger zone").setHeading();
@@ -231,6 +232,85 @@ export class PokemankiSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.megaXOrY)
 					.onChange(async (value) => {
 						this.plugin.settings.megaXOrY = value === "Y" ? "Y" : "X";
+						await this.commit();
+					}),
+			);
+	}
+
+	private addFeelSettings(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName("Sound and motion").setHeading();
+
+		new Setting(containerEl)
+			.setName("Sound effects")
+			.setDesc(
+				"Chiptune blips for catches, level ups, evolutions and trades. " +
+					"They're synthesised on the fly, so nothing is downloaded or bundled.",
+			)
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.sounds).onChange(async (value) => {
+					this.plugin.settings.sounds = value;
+					await this.plugin.saveSettings();
+					if (value) this.plugin.sounds.play("levelUp");
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Volume")
+			.setDesc("Preview plays as you drag.")
+			.addSlider((slider) =>
+				slider
+					.setLimits(0, 100, 5)
+					.setValue(Math.round(this.plugin.settings.volume * 100))
+					.setDynamicTooltip()
+					.onChange(async (value) => {
+						this.plugin.settings.volume = value / 100;
+						await this.plugin.saveSettings();
+						this.plugin.sounds.play("select");
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName("Animations")
+			.setDesc(
+				"Idle sprite motion, entrance transitions and level-up flourishes. " +
+					"Your system's reduced-motion preference overrides this.",
+			)
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.animations).onChange(async (value) => {
+					this.plugin.settings.animations = value;
+					await this.plugin.saveSettings();
+					this.plugin.renderViews();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Cinematics")
+			.setDesc(
+				"Full-screen sequences when a Pokémon is caught, hatches or evolves. " +
+					"Click or press Escape to skip one.",
+			)
+			.addToggle((toggle) =>
+				toggle.setValue(this.plugin.settings.showCinematics).onChange(async (value) => {
+					this.plugin.settings.showCinematics = value;
+					await this.plugin.saveSettings();
+				}),
+			);
+
+		new Setting(containerEl)
+			.setName("Shiny rate")
+			.setDesc(
+				"Roughly one tag in this many gets a shiny Pokémon, recoloured and marked " +
+					"with a star. Set to 0 to turn shinies off. Rolled from the tag name, so a " +
+					"shiny stays shiny as it evolves.",
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder("40")
+					.setValue(String(this.plugin.settings.shinyRate))
+					.onChange(async (value) => {
+						const parsed = Number.parseInt(value, 10);
+						if (!Number.isFinite(parsed) || parsed < 0) return;
+						this.plugin.settings.shinyRate = parsed;
 						await this.commit();
 					}),
 			);

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Pokemanki — style preview</title>
+		<link rel="stylesheet" href="../styles.css" />
+		<style>
+			/*
+			 * Stand-in for Obsidian's theme variables so styles.css can be
+			 * previewed in a plain browser. Values approximate the default
+			 * dark and light themes. Serve the repo root and open /dev/preview.html.
+			 */
+			:root {
+				--size-2-1: 2px;
+				--size-2-2: 4px;
+				--size-2-3: 6px;
+				--size-4-1: 4px;
+				--size-4-2: 8px;
+				--size-4-3: 12px;
+				--size-4-4: 16px;
+				--size-4-5: 20px;
+				--size-4-6: 24px;
+				--size-4-8: 32px;
+				--radius-s: 4px;
+				--radius-m: 8px;
+				--font-ui-smaller: 12px;
+				--font-ui-small: 13px;
+				--font-ui-medium: 17px;
+				--font-ui-large: 20px;
+				--font-semibold: 600;
+				--font-bold: 700;
+				--layer-modal: 100;
+				--color-yellow: #e0ac00;
+				--color-green: #08b94e;
+				--color-blue: #086ddd;
+				--color-purple: #7852ee;
+				--color-orange: #ec7500;
+				--interactive-accent: #7c5cff;
+			}
+			body[data-theme="dark"] {
+				--background-primary: #1e1e1e;
+				--background-secondary: #262626;
+				--background-modifier-border: #3b3b3b;
+				--background-modifier-hover: #2f2f2f;
+				--text-normal: #dadada;
+				--text-muted: #9a9a9a;
+				--text-faint: #6d6d6d;
+				--text-on-accent: #fff;
+				--color-base-40: #666;
+			}
+			body[data-theme="light"] {
+				--background-primary: #fff;
+				--background-secondary: #f5f5f5;
+				--background-modifier-border: #e0e0e0;
+				--background-modifier-hover: #ededed;
+				--text-normal: #222;
+				--text-muted: #5c5c5c;
+				--text-faint: #999;
+				--text-on-accent: #fff;
+				--color-base-40: #b3b3b3;
+			}
+			body {
+				margin: 0;
+				font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+				background: var(--background-primary);
+				color: var(--text-normal);
+			}
+			.toolbar {
+				display: flex;
+				gap: 8px;
+				padding: 10px 16px;
+				border-bottom: 1px solid var(--background-modifier-border);
+			}
+			.toolbar button {
+				padding: 4px 12px;
+				cursor: pointer;
+			}
+			input,
+			select {
+				background: var(--background-secondary);
+				color: var(--text-normal);
+				border: 1px solid var(--background-modifier-border);
+				border-radius: var(--radius-s);
+				padding: 5px 8px;
+			}
+		</style>
+	</head>
+	<body data-theme="dark">
+		<div class="toolbar">
+			<button onclick="document.body.dataset.theme = document.body.dataset.theme === 'dark' ? 'light' : 'dark'">
+				Toggle theme
+			</button>
+			<button onclick="showCinematic('evolve')">Evolution</button>
+			<button onclick="showCinematic('hatch')">Hatch</button>
+			<button onclick="hideCinematic()">Close overlay</button>
+			<button onclick="celebrate()">Level up</button>
+		</div>
+
+		<div class="pokemanki-view" id="view"></div>
+
+		<script>
+			const SPRITES = "../assets/pokemon_images";
+			const TIER_NAMES = {
+				F: "Common",
+				E: "Uncommon",
+				D: "Rare",
+				C: "Very rare",
+				B: "Legendary",
+				A: "Starter",
+			};
+
+			const MONS = [
+				{ sprite: "Charizard_MegaX", name: "Blaze", species: "Charizard", tier: "A", level: 88, pct: 42, tag: "flashcards/anatomy", cards: 1240, mega: true },
+				{ sprite: "Gardevoir", species: "Gardevoir", tier: "B", level: 61, pct: 78, tag: "flashcards/spanish/verbs", cards: 820, prestige: true },
+				{ sprite: "Eevee3", species: "Eevee", tier: "B", level: 24, pct: 15, tag: "flashcards/pharmacology", cards: 760, shiny: true },
+				{ sprite: "Pidgeotto", species: "Pidgeotto", tier: "D", level: 25, pct: 55, tag: "flashcards/history", cards: 310 },
+				{ sprite: "Ninetales_Alola", species: "Ninetales", tier: "C", level: 44, pct: 90, tag: "flashcards/kanji", cards: 540, alolan: true },
+				{ sprite: "Egg", species: "Egg", tier: "F", level: 3, pct: 62, tag: "flashcards/new-deck", cards: 48, egg: true },
+				{ sprite: "Caterpie", species: "Caterpie", tier: "F", level: 8, pct: 30, tag: "flashcards/misc", cards: 62 },
+				{ sprite: "Umbreon", species: "Umbreon", tier: "E", level: 33, pct: 5, tag: "flashcards/latin", cards: 180 },
+			];
+
+			function el(parent, tag, cls, text) {
+				const node = document.createElement(tag);
+				if (cls) node.className = cls;
+				if (text) node.textContent = text;
+				parent.appendChild(node);
+				return node;
+			}
+
+			function render() {
+				const view = document.getElementById("view");
+				view.innerHTML = "";
+
+				const header = el(view, "div", "pokemanki-header");
+				const titleRow = el(header, "div", "pokemanki-title-row");
+				el(titleRow, "h2", null, "Your Pokémon");
+				el(titleRow, "button", "pokemanki-icon-button", "⟳");
+
+				const stats = el(header, "div", "pokemanki-stats");
+				const chip = (label, value, cls) => {
+					const c = el(stats, "div", "pokemanki-chip" + (cls ? " " + cls : ""));
+					el(c, "span", "pokemanki-chip-value", value);
+					el(c, "span", "pokemanki-chip-label", label);
+				};
+				chip("caught", "8");
+				chip("total levels", "286");
+				chip("best", "Lv 88");
+				chip("eggs", "1");
+				chip("shinies", "1", "is-shiny-chip");
+
+				const controls = el(header, "div", "pokemanki-controls");
+				const search = el(controls, "input", "pokemanki-search");
+				search.placeholder = "Filter by name or tag…";
+				const sort = el(controls, "select", "pokemanki-sort dropdown");
+				["Highest level", "Lowest level", "Name", "Tag", "Most cards"].forEach((o) => {
+					el(sort, "option", null, o);
+				});
+
+				const grid = el(view, "div", "pokemanki-grid");
+				grid.id = "grid";
+				MONS.forEach((mon, i) => renderCard(grid, mon, i));
+			}
+
+			function renderCard(grid, mon, index) {
+				const card = el(grid, "div", "pokemanki-card");
+				card.dataset.tier = mon.tier;
+				card.dataset.tag = mon.tag;
+				if (mon.shiny) card.classList.add("is-shiny");
+				if (mon.egg) card.classList.add("is-egg");
+				card.style.setProperty("--enter-delay", index * 35 + "ms");
+
+				el(card, "div", "pokemanki-tier", TIER_NAMES[mon.tier]);
+				if (mon.shiny) el(card, "div", "pokemanki-shiny-star", "✦");
+
+				const art = el(card, "div", "pokemanki-art");
+				const img = el(art, "img");
+				img.src = SPRITES + "/" + mon.sprite + ".png";
+				img.alt = mon.species;
+
+				const label = el(card, "div", "pokemanki-name");
+				if (mon.egg) {
+					label.textContent = "Egg (moves around inside sometimes)";
+				} else {
+					const line = el(label, "span", "pokemanki-name-line");
+					el(line, "span", "pokemanki-species", mon.name || mon.species);
+					el(line, "span", "pokemanki-level", "Lv " + mon.level);
+					if (mon.prestige) el(label, "span", "pokemanki-prestige", "★ Prestiged");
+					if (mon.mega || mon.alolan) {
+						const items = el(label, "span", "pokemanki-items");
+						const icon = el(items, "img");
+						icon.src = SPRITES + (mon.mega ? "/item_Mega_Stone.png" : "/item_Alolan_Passport.png");
+					}
+				}
+
+				const wrap = el(card, "div", "pokemanki-progress-wrap");
+				const bar = el(wrap, "div", "pokemanki-progress");
+				const fill = el(bar, "div", "pokemanki-progress-fill");
+				fill.style.width = "0%";
+				setTimeout(() => (fill.style.width = mon.pct + "%"), 60);
+				el(wrap, "span", "pokemanki-progress-text", mon.pct + "%");
+
+				const footer = el(card, "div", "pokemanki-footer");
+				el(footer, "span", "pokemanki-tag", "#" + mon.tag);
+				el(footer, "span", "pokemanki-cards", mon.cards + " cards");
+
+				card.addEventListener("click", () => {
+					card.classList.remove("is-poked");
+					void card.offsetWidth;
+					card.classList.add("is-poked");
+					setTimeout(() => card.classList.remove("is-poked"), 600);
+				});
+			}
+
+			function celebrate() {
+				document.querySelectorAll(".pokemanki-card").forEach((card, i) => {
+					if (i > 2) return;
+					card.classList.add("is-celebrating");
+					const chip = el(card, "div", "pokemanki-gain", "+" + (i + 2));
+					setTimeout(() => {
+						card.classList.remove("is-celebrating");
+						chip.remove();
+					}, 1600);
+				});
+			}
+
+			function sparkle(host, count) {
+				const burst = el(host, "div", "pokemanki-sparkles");
+				for (let i = 0; i < count; i++) {
+					const p = el(burst, "div", "pokemanki-sparkle");
+					p.style.setProperty("--angle", (i / count) * 360 + "deg");
+					p.style.setProperty("--distance", 90 + Math.random() * 90 + "px");
+					p.style.setProperty("--delay", Math.random() * 180 + "ms");
+				}
+				setTimeout(() => burst.remove(), 1400);
+			}
+
+			function showCinematic(mode) {
+				hideCinematic();
+				const overlay = el(document.body, "div", "pokemanki-cinematic");
+				overlay.id = "cinematic";
+				const stage = el(overlay, "div", "pokemanki-cinematic-stage");
+				const sprites = el(stage, "div", "pokemanki-cinematic-sprites");
+
+				const from = el(sprites, "img", "pokemanki-cinematic-sprite");
+				const to = el(sprites, "img", "pokemanki-cinematic-sprite");
+				from.src = SPRITES + (mode === "hatch" ? "/Egg.png" : "/Pidgey.png");
+				to.src = SPRITES + (mode === "hatch" ? "/Pidgey.png" : "/Pidgeotto.png");
+				to.classList.add("is-hidden");
+
+				el(sprites, "div", "pokemanki-shiny-badge is-hidden", "✦ Shiny!");
+				const caption = el(stage, "div", "pokemanki-cinematic-caption");
+				el(stage, "div", "pokemanki-cinematic-skip", "Click anywhere to skip");
+
+				if (mode === "evolve") {
+					caption.textContent = "What? Pidgey is evolving!";
+					let i = 0;
+					const flash = () => {
+						if (i >= 12) return finish();
+						const showNew = i % 2 === 1;
+						from.classList.toggle("is-hidden", showNew);
+						to.classList.toggle("is-hidden", !showNew);
+						sprites.classList.add("is-silhouette");
+						i++;
+						setTimeout(flash, 240 - (i / 12) * 180);
+					};
+					const finish = () => {
+						sprites.classList.remove("is-silhouette");
+						from.classList.add("is-hidden");
+						to.classList.remove("is-hidden");
+						to.classList.add("is-revealed");
+						el(overlay, "div", "pokemanki-cinematic-flash");
+						sparkle(sprites, 22);
+						caption.textContent = "Congratulations! Your Pidgey evolved into Pidgeotto!";
+					};
+					setTimeout(flash, 700);
+				} else {
+					caption.textContent = "Huh? The egg is moving!";
+					let i = 0;
+					const wiggle = () => {
+						if (i >= 3) return finish();
+						from.classList.add("is-wiggling");
+						setTimeout(() => from.classList.remove("is-wiggling"), 560);
+						i++;
+						setTimeout(wiggle, 740);
+					};
+					const finish = () => {
+						from.classList.add("is-hidden");
+						to.classList.remove("is-hidden");
+						to.classList.add("is-revealed");
+						el(overlay, "div", "pokemanki-cinematic-flash");
+						sparkle(sprites, 18);
+						caption.textContent = "Your egg hatched! It's a Pidgey!";
+					};
+					wiggle();
+				}
+			}
+
+			function hideCinematic() {
+				document.getElementById("cinematic")?.remove();
+			}
+
+			render();
+		</script>
+	</body>
+</html>

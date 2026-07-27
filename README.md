@@ -97,6 +97,33 @@ Commands, all prefixed **Pokemanki:**
 
 An everstoned Pikachu wears one of Ash's caps, as it did upstream.
 
+Sort and filter the grid from the header, and click any Pokémon to hear it —
+each species answers with its own two-note chirp, derived from its name.
+
+### Sound and motion
+
+Catching, hatching and evolving each play a full-screen sequence: the evolution
+one flashes between silhouettes of the old and new form, accelerating into a
+white flash and a fanfare. Click anywhere or press Escape to skip; skipping also
+clears any queued sequences, and at most three play at once so a first-ever scan
+doesn't hold you hostage.
+
+Everything else is inline — levelling up glows the card in its rarity colour and
+floats a `+N` off it, and progress bars animate to their new fill.
+
+Sound effects are synthesised with the Web Audio API rather than shipped as
+files, so there are no audio assets in the repo and nothing to download. Both
+sounds and animations can be turned off in settings, and the system
+`prefers-reduced-motion` setting overrides the animation toggle either way.
+
+### Shinies
+
+Roughly one tag in 40 gets a shiny: recoloured, gold-rimmed, marked with a star,
+and announced with a chime when it first appears. The roll is deterministic from
+the tag name, so a shiny stays shiny as it evolves, and the rate is configurable
+(set it to 0 to turn shinies off). Since there are no shiny sprites to bundle,
+the effect is a hue rotation on the normal one.
+
 ## Settings
 
 - **Tags** — auto-discover every tag under a root tag (default `flashcards`), or
@@ -109,6 +136,8 @@ An everstoned Pikachu wears one of Ash's caps, as it did upstream.
   or Y mega forms for Charizard and Mewtwo. Turning a generation off retires its
   species; anything you own from it is replaced at the same rarity on the next
   refresh.
+- **Sound and motion** — sound effects and volume, animations, full-screen
+  cinematics, and the shiny rate.
 - **Behaviour** — automatic refresh and level-up notices.
 
 State lives in the plugin's own `data.json`, not in your vault's notes.
@@ -131,6 +160,9 @@ Deliberate changes:
   average, so tune the separator setting if your deck sizes look wrong.
 - **CSS progress bars** replace the 20 bundled progress-bar PNGs, so they follow
   your theme and stay sharp.
+- **Shinies are new**, and so are the cinematics, sound effects, per-species
+  cries and the sort/filter controls. The original had none of this; the Anki
+  add-on rendered a static table inside the Stats window.
 - **No "decks vs tags" toggle, no threshold auto-recommendation, and no
   move-to-top/bottom commands** — the last two were no-ops upstream that only
   told you to restart Anki.
@@ -154,10 +186,19 @@ Upstream bugs fixed along the way:
 
 ```bash
 npm install
-npm test        # 77 checks over the ported game logic, no Obsidian needed
+npm test        # 96 checks over the ported game logic, no Obsidian needed
 npm run build   # typecheck + production bundle
 npm run dev     # watching build
 npm run gen-data
+```
+
+To iterate on styling without launching Obsidian, serve the repo root and open
+`dev/preview.html` — it stubs Obsidian's theme variables and renders the grid,
+both themes, and the hatch and evolution sequences against the real sprites and
+the real `styles.css`.
+
+```bash
+python3 -m http.server 8917
 ```
 
 `npm run gen-data` regenerates `src/data/evolutions.ts` and
@@ -172,8 +213,10 @@ Layout:
 | `src/sr.ts` | Reads tags and Spaced Repetition intervals out of the vault |
 | `src/compute.ts` | The levelling engine — port of `compute.py` |
 | `src/species.ts` | Generation selection, tiers, evolution lookup |
-| `src/messages.ts` | Notice wording — port of `alertMsgText` |
+| `src/messages.ts` | Event classification and notice wording — port of `alertMsgText` |
 | `src/trades.ts` | Daily trade offers — port of `trades.py` |
+| `src/audio.ts` | Chiptune synthesiser and the sound library |
+| `src/cinematic.ts` | Catch, hatch and evolution sequences |
 | `src/view.ts` | The Pokémon grid |
 | `src/actions.ts` | Nickname, items, prestige, trades, reset |
 | `src/settings.ts` | Settings tab |

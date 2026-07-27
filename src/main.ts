@@ -8,38 +8,65 @@ import {
 	tradesCommand,
 	unprestigeCommand,
 } from "./actions";
+import { SoundBoard } from "./audio";
+import { CinematicPlayer, deservesCinematic } from "./cinematic";
 import { computePokemon } from "./compute";
 import { chooseStarter } from "./modals";
 import { PokemankiSettingTab } from "./settings";
 import { SpeciesPool, buildSpeciesPool } from "./species";
 import { spriteUrl } from "./sprites";
 import { collectTagStats, resolveTrackedTags } from "./sr";
-import { DEFAULT_SETTINGS, DisplayMon, PokemankiSettings } from "./types";
+import { DEFAULT_SETTINGS, DisplayMon, PokemankiSettings, PokemonEvent } from "./types";
 import { POKEMANKI_VIEW, PokemankiView } from "./view";
 
 export default class PokemankiPlugin extends Plugin {
 	settings!: PokemankiSettings;
 	pool!: SpeciesPool;
+	sounds!: SoundBoard;
+	cinematics!: CinematicPlayer;
+
 	/** Last computed Pokémon, or null before the first vault scan. */
 	lastMons: DisplayMon[] | null = null;
 	trackedTags: string[] = [];
 
 	private refreshing = false;
 	private refreshQueued = false;
+	private reducedMotion: MediaQueryList | null = null;
 
 	/** Folder this plugin was installed into, used to resolve bundled sprites. */
 	get pluginDir(): string {
 		return this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
 	}
 
+	/** The system's reduced-motion preference always wins over the setting. */
+	get animationsEnabled(): boolean {
+		if (this.reducedMotion?.matches) return false;
+		return this.settings.animations;
+	}
+
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		this.rebuildPool();
 
+		this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+		this.sounds = new SoundBoard(
+			() => this.settings.sounds,
+			() => this.settings.volume,
+		);
+		this.cinematics = new CinematicPlayer(() => ({
+			app: this.app,
+			pluginDir: this.pluginDir,
+			sounds: this.sounds,
+			animate: this.animationsEnabled && this.settings.showCinematics,
+		}));
+
 		this.registerView(POKEMANKI_VIEW, (leaf) => new PokemankiView(leaf, this));
 		this.addSettingTab(new PokemankiSettingTab(this.app, this));
 
-		this.addRibbonIcon("sparkles", "Pokemanki", () => void this.activateView());
+		this.addRibbonIcon("sparkles", "Pokemanki", () => {
+			this.sounds.play("open");
+			void this.activateView();
+		});
 		this.registerCommands();
 
 		const autoRefresh = debounce(
@@ -51,11 +78,12 @@ export default class PokemankiPlugin extends Plugin {
 		);
 		this.registerEvent(this.app.metadataCache.on("changed", autoRefresh));
 
-		this.app.workspace.onLayoutReady(() => void this.refresh({ silent: true }));
+		this.app.workspace.onLayoutReady(() => void this.refresh({ silent: true, quiet: true }));
 	}
 
 	onunload(): void {
-		// Obsidian tears down registered views and events for us.
+		this.cinematics?.dispose();
+		this.sounds?.dispose();
 	}
 
 	private registerCommands(): void {
@@ -131,10 +159,11 @@ export default class PokemankiPlugin extends Plugin {
 
 	/**
 	 * Rescans the vault, recomputes every tracked tag's Pokémon and persists the
-	 * result. `silent` suppresses the "levels updated" confirmation; level-up,
-	 * hatch and evolution notices always show, since they're the point.
+	 * result. `silent` suppresses the "levels updated" confirmation; `quiet` also
+	 * suppresses the celebrations, so a fresh Obsidian session doesn't open with
+	 * a queue of cinematics for things that happened days ago.
 	 */
-	async refresh(options: { silent?: boolean } = {}): Promise<void> {
+	async refresh(options: { silent?: boolean; quiet?: boolean } = {}): Promise<void> {
 		if (this.refreshing) {
 			this.refreshQueued = true;
 			return;
@@ -157,11 +186,24 @@ export default class PokemankiPlugin extends Plugin {
 			await this.saveSettings();
 
 			this.lastMons = result.mons;
-			this.renderViews();
 
-			if (result.notices.length) {
-				new Notice(`Pokemanki\n${result.notices.join("\n")}`, 8000);
-			} else if (!options.silent) {
+			const events = options.quiet ? [] : result.events;
+			this.renderViews(events);
+			this.cinematics.enqueue(events);
+
+			// Cinematics already cover catches, hatches and evolutions; the notice
+			// only has to carry what they didn't.
+			const remaining = this.settings.showCinematics
+				? events.filter((event) => !deservesCinematic(event))
+				: events;
+
+			if (remaining.length) {
+				const lines = remaining.map((event) => event.message);
+				if (remaining.some((event) => event.kind === "level-up")) {
+					this.sounds.play("levelUp");
+				}
+				new Notice(`Pokemanki\n${lines.join("\n")}`, 8000);
+			} else if (!options.silent && !events.length) {
 				new Notice(
 					result.mons.length
 						? `Pokemanki: ${result.mons.length} Pokémon up to date.`
@@ -180,10 +222,12 @@ export default class PokemankiPlugin extends Plugin {
 		}
 	}
 
-	private renderViews(): void {
+	renderViews(events: PokemonEvent[] = []): void {
 		for (const leaf of this.app.workspace.getLeavesOfType(POKEMANKI_VIEW)) {
 			const view = leaf.view;
-			if (view instanceof PokemankiView) view.render();
+			if (!(view instanceof PokemankiView)) continue;
+			view.setEvents(events);
+			view.render();
 		}
 	}
 

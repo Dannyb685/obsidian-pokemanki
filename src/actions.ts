@@ -29,11 +29,13 @@ async function pickMon(
 ): Promise<DisplayMon | null> {
 	const mons = plugin.lastMons;
 	if (!mons) {
+		plugin.sounds.play("denied");
 		new Notice("Pokemanki: open the Pokémon view first to get your Pokémon.");
 		return null;
 	}
 	const candidates = mons.filter(filter);
 	if (!candidates.length) {
+		plugin.sounds.play("denied");
 		new Notice(`Pokemanki: ${emptyMessage}`);
 		return null;
 	}
@@ -70,6 +72,7 @@ export async function nicknameCommand(plugin: PokemankiPlugin): Promise<void> {
 	if (value === null) return;
 
 	await updateState(plugin, mon.tag, { nickname: value || undefined });
+	plugin.sounds.play("select");
 	new Notice(
 		value
 			? `New nickname given to ${mon.displaySpecies} — ${value}`
@@ -95,6 +98,7 @@ export async function giveItemCommand(
 	if (item === "everstone") patch.everstoneSpecies = mon.species;
 
 	await updateState(plugin, mon.tag, patch);
+	plugin.sounds.play("caught");
 	new Notice(`${mon.nickname ?? mon.displaySpecies} is now holding the ${label}.`);
 }
 
@@ -115,6 +119,7 @@ export async function takeItemCommand(
 	if (item === "everstone") patch.everstoneSpecies = undefined;
 
 	await updateState(plugin, mon.tag, patch);
+	plugin.sounds.play("select");
 	new Notice(`Took the ${label} from ${mon.nickname ?? mon.displaySpecies}.`);
 }
 
@@ -128,6 +133,7 @@ export async function prestigeCommand(plugin: PokemankiPlugin): Promise<void> {
 	if (!mon) return;
 
 	await updateState(plugin, mon.tag, { prestiged: true });
+	plugin.sounds.play("evolveFanfare");
 	new Notice(`${mon.nickname ?? mon.displaySpecies} has prestiged!`);
 }
 
@@ -141,6 +147,7 @@ export async function unprestigeCommand(plugin: PokemankiPlugin): Promise<void> 
 	if (!mon) return;
 
 	await updateState(plugin, mon.tag, { prestiged: undefined });
+	plugin.sounds.play("select");
 	new Notice(`${mon.nickname ?? mon.displaySpecies} is no longer prestiged.`);
 }
 
@@ -230,6 +237,7 @@ class TradeModal extends Modal {
 
 		await this.plugin.saveSettings();
 		await this.plugin.refresh({ silent: true });
+		this.plugin.sounds.play("trade");
 		new Notice(`Traded your ${offer.want.pokemon} for a ${offer.have.pokemon}!`);
 		this.close();
 	}
@@ -238,10 +246,12 @@ class TradeModal extends Modal {
 export async function tradesCommand(plugin: PokemankiPlugin): Promise<void> {
 	const mons = plugin.lastMons;
 	if (!mons) {
+		plugin.sounds.play("denied");
 		new Notice("Pokemanki: open the Pokémon view first to get your Pokémon.");
 		return;
 	}
 	if (!mons.some((m) => !m.isEgg && m.level >= 5)) {
+		plugin.sounds.play("denied");
 		new Notice("Pokemanki: you need a hatched Pokémon before anyone will trade with you.");
 		return;
 	}

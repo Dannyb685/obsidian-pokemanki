@@ -83,6 +83,18 @@ export interface PokemankiSettings {
 	autoRefresh: boolean;
 	/** Show notices for level ups, hatches and evolutions. */
 	showNotices: boolean;
+	/** Play the full-screen hatch, evolution and catch sequences. */
+	showCinematics: boolean;
+	/** Animate sprites, cards and progress bars. */
+	animations: boolean;
+	/** Play synthesised chiptune sound effects. */
+	sounds: boolean;
+	/** Sound effect volume, 0 to 1. */
+	volume: number;
+	/** One in N tags gets a shiny Pokémon. 0 disables shinies. */
+	shinyRate: number;
+	/** How the grid is ordered. */
+	sortOrder: SortOrder;
 
 	/** Persisted Pokémon, keyed by tag (without the leading #). */
 	pokemon: Record<string, MonState>;
@@ -110,10 +122,56 @@ export const DEFAULT_SETTINGS: PokemankiSettings = {
 
 	autoRefresh: true,
 	showNotices: true,
+	showCinematics: true,
+	animations: true,
+	sounds: true,
+	volume: 0.5,
+	shinyRate: 40,
+	sortOrder: "level-desc",
 
 	pokemon: {},
 	trades: null,
 };
+
+export type SortOrder = "level-desc" | "level-asc" | "name" | "tag" | "cards-desc";
+
+export const SORT_LABELS: Record<SortOrder, string> = {
+	"level-desc": "Highest level",
+	"level-asc": "Lowest level",
+	name: "Name",
+	tag: "Tag",
+	"cards-desc": "Most cards",
+};
+
+/** Something worth telling the user about, and worth animating. */
+export type PokemonEventKind =
+	| "caught"
+	| "egg-found"
+	| "egg-progress"
+	| "hatched"
+	| "evolved"
+	| "level-up";
+
+export interface PokemonEvent {
+	kind: PokemonEventKind;
+	tag: string;
+	nickname?: string;
+	/** Sprite before the change - the egg, or the pre-evolution form. */
+	fromSprite: string;
+	/** Sprite after the change. */
+	toSprite: string;
+	/** Display name before the change. */
+	fromName: string;
+	/** Display name after the change. */
+	toName: string;
+	level: number;
+	shownLevel: number;
+	previousLevel: number;
+	gain: number;
+	shiny: boolean;
+	/** The line shown in notices, matching the original add-on's wording. */
+	message: string;
+}
 
 /** Result of computing one tag's Pokémon, ready for display. */
 export interface DisplayMon {
@@ -135,4 +193,6 @@ export interface DisplayMon {
 	alolan: boolean;
 	tier: string;
 	cardCount: number;
+	/** Rare alternate colouring, rolled deterministically from the tag. */
+	shiny: boolean;
 }

@@ -1,81 +1,282 @@
 /* Pokemanki */
 
 .pokemanki-view {
+	--pokemanki-tier-color: var(--text-muted);
 	padding: var(--size-4-4);
 	overflow-y: auto;
 }
 
+/* ------------------------------------------------------------------ header */
+
 .pokemanki-header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+	margin-bottom: var(--size-4-5);
+}
+
+.pokemanki-title-row {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--size-4-2);
-	flex-wrap: wrap;
-	margin-bottom: var(--size-4-4);
 }
 
-.pokemanki-header h2 {
+.pokemanki-title-row h2 {
 	margin: 0;
 }
 
-.pokemanki-header-actions {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-2);
-}
-
-.pokemanki-count {
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-}
-
-.pokemanki-refresh {
+.pokemanki-icon-button {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	padding: var(--size-2-2);
 	cursor: pointer;
-}
-
-.pokemanki-empty {
+	background: transparent;
+	border: none;
 	color: var(--text-muted);
-	max-width: 32em;
+	border-radius: var(--radius-s);
+	transition:
+		color 120ms ease-out,
+		transform 200ms ease-out,
+		background-color 120ms ease-out;
 }
 
-.pokemanki-empty .pokemanki-hint {
-	font-size: var(--font-ui-small);
+.pokemanki-icon-button:hover {
+	color: var(--text-normal);
+	background-color: var(--background-modifier-hover);
+	transform: rotate(90deg);
 }
+
+.pokemanki-stats {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+
+.pokemanki-chip {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-width: 74px;
+	padding: var(--size-2-2) var(--size-4-2);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.pokemanki-chip-value {
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-bold);
+	line-height: 1.2;
+}
+
+.pokemanki-chip-label {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	text-transform: lowercase;
+}
+
+.pokemanki-chip.is-shiny-chip {
+	border-color: var(--color-yellow);
+}
+
+.pokemanki-chip.is-shiny-chip .pokemanki-chip-value {
+	color: color-mix(in srgb, var(--color-yellow) 65%, var(--text-normal));
+}
+
+.pokemanki-controls {
+	display: flex;
+	gap: var(--size-4-2);
+	flex-wrap: wrap;
+}
+
+.pokemanki-search {
+	flex: 1 1 200px;
+	min-width: 160px;
+	max-width: 320px;
+}
+
+/* -------------------------------------------------------------------- grid */
 
 .pokemanki-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
 	gap: var(--size-4-4);
 }
 
 .pokemanki-card {
+	/*
+	 * Two derived colours, because the raw palette hues (yellow especially)
+	 * fail contrast as either text or a white-text background.
+	 *   ink  - the hue pulled towards the current theme's text colour, so it
+	 *          stays legible as text on the page in both light and dark.
+	 *   fill - the hue darkened far enough to carry white text at small sizes.
+	 */
+	--pokemanki-tier-ink: color-mix(in srgb, var(--pokemanki-tier-color) 65%, var(--text-normal));
+	--pokemanki-tier-fill: color-mix(in srgb, var(--pokemanki-tier-color) 65%, black);
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: var(--size-2-2);
-	padding: var(--size-4-3);
+	padding: var(--size-4-4) var(--size-4-3) var(--size-4-3);
 	border: 1px solid var(--background-modifier-border);
+	border-top: 3px solid var(--pokemanki-tier-color);
 	border-radius: var(--radius-m);
 	background-color: var(--background-secondary);
 	text-align: center;
+	cursor: pointer;
+	overflow: hidden;
+	animation: pokemanki-card-in 380ms var(--enter-delay, 0ms) cubic-bezier(0.22, 1, 0.36, 1)
+		both;
+	transition:
+		transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 180ms ease-out,
+		border-color 180ms ease-out;
 }
+
+.pokemanki-card:hover {
+	transform: translateY(-4px);
+	box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
+	border-color: var(--pokemanki-tier-color);
+}
+
+@keyframes pokemanki-card-in {
+	from {
+		opacity: 0;
+		transform: translateY(14px) scale(0.96);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+/* Rarity. Commonest to rarest, so a starter reads as gold at a glance. */
+.pokemanki-card[data-tier="F"] {
+	--pokemanki-tier-color: var(--color-base-40);
+}
+.pokemanki-card[data-tier="E"] {
+	--pokemanki-tier-color: var(--color-green);
+}
+.pokemanki-card[data-tier="D"] {
+	--pokemanki-tier-color: var(--color-blue);
+}
+.pokemanki-card[data-tier="C"] {
+	--pokemanki-tier-color: var(--color-purple);
+}
+.pokemanki-card[data-tier="B"] {
+	--pokemanki-tier-color: var(--color-orange);
+}
+.pokemanki-card[data-tier="A"] {
+	--pokemanki-tier-color: var(--color-yellow);
+}
+
+.pokemanki-tier {
+	position: absolute;
+	top: 0;
+	left: 0;
+	padding: 2px var(--size-2-3);
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-semibold);
+	color: var(--pokemanki-tier-ink);
+	background-color: var(--background-primary);
+	border-bottom-right-radius: var(--radius-s);
+	letter-spacing: 0.02em;
+}
+
+.pokemanki-shiny-star {
+	position: absolute;
+	top: 4px;
+	right: 6px;
+	color: var(--color-yellow);
+	font-size: var(--font-ui-small);
+	animation: pokemanki-twinkle 2.2s ease-in-out infinite;
+}
+
+@keyframes pokemanki-twinkle {
+	0%,
+	100% {
+		opacity: 0.55;
+		transform: scale(0.9) rotate(0deg);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.15) rotate(20deg);
+	}
+}
+
+/* ------------------------------------------------------------------- sprite */
 
 .pokemanki-art {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	width: 100%;
-	height: 120px;
+	height: 118px;
+	margin-top: var(--size-2-2);
 }
 
 .pokemanki-art img {
 	max-width: 100%;
 	max-height: 100%;
 	object-fit: contain;
+	/* Gentle idle float, desynchronised per card by the entrance delay. */
+	animation: pokemanki-bob 3.4s var(--enter-delay, 0ms) ease-in-out infinite;
+	transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+	filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.25));
+}
+
+.pokemanki-card:hover .pokemanki-art img {
+	transform: scale(1.08);
+}
+
+@keyframes pokemanki-bob {
+	0%,
+	100% {
+		translate: 0 0;
+	}
+	50% {
+		translate: 0 -6px;
+	}
+}
+
+/* Eggs rock rather than float. */
+.pokemanki-card.is-egg .pokemanki-art img {
+	animation: pokemanki-egg-rock 4s ease-in-out infinite;
+	transform-origin: 50% 85%;
+}
+
+@keyframes pokemanki-egg-rock {
+	0%,
+	70%,
+	100% {
+		rotate: 0deg;
+	}
+	78% {
+		rotate: -7deg;
+	}
+	86% {
+		rotate: 7deg;
+	}
+	93% {
+		rotate: -4deg;
+	}
+}
+
+/* Shinies get a hue shift and a golden rim, since there are no shiny sprites. */
+.pokemanki-card.is-shiny {
+	border-color: var(--color-yellow);
+	background-image: linear-gradient(
+		160deg,
+		color-mix(in srgb, var(--color-yellow) 12%, transparent),
+		transparent 55%
+	);
+}
+
+.pokemanki-card.is-shiny .pokemanki-art img {
+	filter: hue-rotate(150deg) saturate(1.35) drop-shadow(0 0 8px var(--color-yellow));
 }
 
 .pokemanki-art-missing {
@@ -83,9 +284,38 @@
 	font-size: 2.5em;
 }
 
+/* --------------------------------------------------------------- card text */
+
 .pokemanki-name {
+	line-height: 1.35;
+}
+
+.pokemanki-name-line {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-2-2);
+	flex-wrap: wrap;
+}
+
+.pokemanki-species {
 	font-weight: var(--font-semibold);
-	line-height: 1.3;
+}
+
+.pokemanki-level {
+	padding: 1px 7px;
+	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-bold);
+	color: #fff;
+	background-color: var(--pokemanki-tier-fill);
+	border-radius: var(--radius-s);
+	white-space: nowrap;
+}
+
+.pokemanki-prestige {
+	display: block;
+	font-size: var(--font-ui-smaller);
+	color: color-mix(in srgb, var(--color-yellow) 65%, var(--text-normal));
 }
 
 .pokemanki-items {
@@ -99,17 +329,52 @@
 .pokemanki-items img {
 	width: 18px;
 	height: 18px;
+	transition: transform 160ms ease-out;
+}
+
+.pokemanki-items img:hover {
+	transform: scale(1.25) rotate(-8deg);
+}
+
+.pokemanki-footer {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--size-2-2);
+	width: 100%;
+	margin-top: 2px;
+}
+
+.pokemanki-tag,
+.pokemanki-cards {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
 }
 
 .pokemanki-tag {
-	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
-	word-break: break-all;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pokemanki-cards {
+	flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------- progress bars */
+
+.pokemanki-progress-wrap {
+	display: flex;
+	align-items: center;
+	gap: var(--size-2-2);
+	width: 100%;
+	margin-top: var(--size-2-1);
 }
 
 .pokemanki-progress {
-	width: 100%;
-	height: 6px;
+	position: relative;
+	flex: 1;
+	height: 7px;
 	border-radius: var(--radius-s);
 	background-color: var(--background-modifier-border);
 	overflow: hidden;
@@ -117,11 +382,381 @@
 
 .pokemanki-progress-fill {
 	height: 100%;
-	background-color: var(--interactive-accent);
-	transition: width 200ms ease-out;
+	border-radius: inherit;
+	background: linear-gradient(
+		90deg,
+		var(--pokemanki-tier-fill),
+		var(--pokemanki-tier-ink)
+	);
+	transition: width 700ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Starter picker */
+/* A slow sheen travelling across the filled portion. */
+.pokemanki-progress-fill::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(
+		100deg,
+		transparent 30%,
+		rgba(255, 255, 255, 0.45) 50%,
+		transparent 70%
+	);
+	background-size: 220% 100%;
+	animation: pokemanki-sheen 2.6s linear infinite;
+}
+
+@keyframes pokemanki-sheen {
+	from {
+		background-position: 140% 0;
+	}
+	to {
+		background-position: -60% 0;
+	}
+}
+
+.pokemanki-progress-text {
+	min-width: 34px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+/* ----------------------------------------------------------- card reactions */
+
+/* Clicked: a quick hop, as if it noticed you. */
+.pokemanki-card.is-poked .pokemanki-art img {
+	animation: pokemanki-hop 560ms cubic-bezier(0.28, 0.84, 0.42, 1);
+}
+
+@keyframes pokemanki-hop {
+	0% {
+		translate: 0 0;
+		scale: 1 1;
+	}
+	18% {
+		translate: 0 4px;
+		scale: 1.1 0.9;
+	}
+	45% {
+		translate: 0 -22px;
+		scale: 0.94 1.08;
+	}
+	72% {
+		translate: 0 0;
+		scale: 1.06 0.94;
+	}
+	100% {
+		translate: 0 0;
+		scale: 1 1;
+	}
+}
+
+/* Levelled up since the last refresh. */
+.pokemanki-card.is-celebrating {
+	animation: pokemanki-celebrate 1.5s ease-out;
+}
+
+@keyframes pokemanki-celebrate {
+	0% {
+		box-shadow: 0 0 0 0 color-mix(in srgb, var(--pokemanki-tier-color) 70%, transparent);
+	}
+	40% {
+		box-shadow: 0 0 26px 6px
+			color-mix(in srgb, var(--pokemanki-tier-color) 55%, transparent);
+	}
+	100% {
+		box-shadow: 0 0 0 0 transparent;
+	}
+}
+
+.pokemanki-gain {
+	position: absolute;
+	top: 42%;
+	left: 50%;
+	padding: 2px 10px;
+	font-weight: var(--font-bold);
+	color: #fff;
+	background-color: var(--pokemanki-tier-fill);
+	border-radius: var(--radius-s);
+	pointer-events: none;
+	animation: pokemanki-gain-float 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pokemanki-gain-float {
+	0% {
+		opacity: 0;
+		transform: translate(-50%, 8px) scale(0.7);
+	}
+	22% {
+		opacity: 1;
+		transform: translate(-50%, -6px) scale(1.15);
+	}
+	40% {
+		transform: translate(-50%, -12px) scale(1);
+	}
+	100% {
+		opacity: 0;
+		transform: translate(-50%, -54px) scale(0.95);
+	}
+}
+
+/* ------------------------------------------------------------ empty state */
+
+.pokemanki-empty {
+	color: var(--text-muted);
+	max-width: 34em;
+}
+
+.pokemanki-empty-hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-2-2);
+	margin: var(--size-4-8) auto;
+	text-align: center;
+}
+
+.pokemanki-empty-hero h3 {
+	margin: 0;
+	color: var(--text-normal);
+}
+
+.pokemanki-empty-art img {
+	width: 132px;
+	height: 132px;
+	object-fit: contain;
+	opacity: 0.85;
+	animation: pokemanki-egg-rock 4s ease-in-out infinite;
+	transform-origin: 50% 85%;
+}
+
+.pokemanki-empty .pokemanki-hint {
+	font-size: var(--font-ui-small);
+	color: var(--text-faint);
+}
+
+/* -------------------------------------------------------------- cinematics */
+
+.pokemanki-cinematic {
+	position: fixed;
+	inset: 0;
+	z-index: var(--layer-modal, 100);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: radial-gradient(circle at 50% 45%, rgba(20, 22, 34, 0.86), rgba(8, 9, 14, 0.96));
+	backdrop-filter: blur(3px);
+	cursor: pointer;
+	animation: pokemanki-fade-in 220ms ease-out;
+}
+
+.pokemanki-cinematic.is-closing {
+	animation: pokemanki-fade-out 220ms ease-in forwards;
+}
+
+@keyframes pokemanki-fade-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+@keyframes pokemanki-fade-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
+.pokemanki-cinematic-stage {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--size-4-4);
+	padding: var(--size-4-6);
+	max-width: min(92vw, 560px);
+	text-align: center;
+}
+
+.pokemanki-cinematic-sprites {
+	position: relative;
+	width: 260px;
+	height: 260px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.pokemanki-cinematic-sprite {
+	position: absolute;
+	max-width: 100%;
+	max-height: 100%;
+	object-fit: contain;
+	filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.5));
+	transition: opacity 60ms linear;
+}
+
+.pokemanki-cinematic-sprite.is-hidden {
+	opacity: 0;
+}
+
+/* The evolution flash: both forms reduced to a white silhouette. */
+.pokemanki-cinematic-sprites.is-silhouette .pokemanki-cinematic-sprite {
+	filter: brightness(0) saturate(0) invert(1)
+		drop-shadow(0 0 18px rgba(255, 255, 255, 0.55));
+}
+
+.pokemanki-cinematic-sprites.is-shiny .pokemanki-cinematic-sprite:not(.is-hidden) {
+	filter: hue-rotate(150deg) saturate(1.4) drop-shadow(0 0 22px var(--color-yellow));
+}
+
+.pokemanki-cinematic-sprite.is-revealed {
+	animation: pokemanki-reveal 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes pokemanki-reveal {
+	0% {
+		opacity: 0;
+		transform: scale(0.4);
+	}
+	55% {
+		opacity: 1;
+		transform: scale(1.18);
+	}
+	100% {
+		transform: scale(1);
+	}
+}
+
+.pokemanki-cinematic-sprite.is-wiggling {
+	animation: pokemanki-wiggle 560ms ease-in-out;
+	transform-origin: 50% 85%;
+}
+
+@keyframes pokemanki-wiggle {
+	0%,
+	100% {
+		rotate: 0deg;
+	}
+	20% {
+		rotate: -12deg;
+	}
+	45% {
+		rotate: 12deg;
+	}
+	70% {
+		rotate: -8deg;
+	}
+	88% {
+		rotate: 5deg;
+	}
+}
+
+.pokemanki-cinematic-caption {
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-semibold);
+	color: #fff;
+	text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+	min-height: 2.4em;
+	animation: pokemanki-caption-in 300ms ease-out;
+}
+
+@keyframes pokemanki-caption-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.pokemanki-cinematic-skip {
+	font-size: var(--font-ui-smaller);
+	color: rgba(255, 255, 255, 0.45);
+	letter-spacing: 0.04em;
+}
+
+.pokemanki-cinematic-flash {
+	position: absolute;
+	inset: 0;
+	background: #fff;
+	pointer-events: none;
+	animation: pokemanki-flash 620ms ease-out forwards;
+}
+
+@keyframes pokemanki-flash {
+	0% {
+		opacity: 0;
+	}
+	12% {
+		opacity: 0.95;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+.pokemanki-shiny-badge {
+	position: absolute;
+	top: 0;
+	right: 0;
+	padding: 3px 10px;
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-bold);
+	color: #2b2000;
+	background: var(--color-yellow);
+	border-radius: var(--radius-s);
+	animation: pokemanki-reveal 500ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pokemanki-shiny-badge.is-hidden {
+	display: none;
+}
+
+/* --------------------------------------------------------------- sparkles */
+
+.pokemanki-sparkles {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.pokemanki-sparkle {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 8px;
+	height: 8px;
+	margin: -4px 0 0 -4px;
+	border-radius: 50%;
+	background: radial-gradient(circle, #fff 0%, var(--color-yellow) 60%, transparent 70%);
+	animation: pokemanki-sparkle-fly 1s var(--delay, 0ms) cubic-bezier(0.2, 0.7, 0.3, 1)
+		forwards;
+}
+
+@keyframes pokemanki-sparkle-fly {
+	0% {
+		opacity: 0;
+		transform: rotate(var(--angle)) translateX(0) scale(0.3);
+	}
+	20% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: rotate(var(--angle)) translateX(var(--distance)) scale(1.1);
+	}
+}
+
+/* ------------------------------------------------------------ starter pick */
 
 .pokemanki-starter-row {
 	display: flex;
@@ -139,24 +774,38 @@
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
 	cursor: pointer;
-	transition: border-color 120ms ease-out;
+	transition:
+		border-color 140ms ease-out,
+		transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 140ms ease-out;
 }
 
 .pokemanki-starter-card:hover {
 	border-color: var(--interactive-accent);
+	background-color: var(--background-modifier-hover);
+	transform: translateY(-6px) scale(1.03);
 }
 
 .pokemanki-starter-card img {
 	width: 110px;
 	height: 110px;
 	object-fit: contain;
+	animation: pokemanki-bob 3s ease-in-out infinite;
+}
+
+.pokemanki-starter-card:nth-child(2) img {
+	animation-delay: 400ms;
+}
+
+.pokemanki-starter-card:nth-child(3) img {
+	animation-delay: 800ms;
 }
 
 .pokemanki-starter-name {
 	font-weight: var(--font-semibold);
 }
 
-/* Trades */
+/* ------------------------------------------------------------------ trades */
 
 .pokemanki-trade-row {
 	display: flex;
@@ -178,6 +827,11 @@
 	width: 72px;
 	height: 72px;
 	object-fit: contain;
+	transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pokemanki-trade-row:hover .pokemanki-trade-side img {
+	transform: scale(1.1);
 }
 
 .pokemanki-trade-name {
@@ -193,6 +847,17 @@
 .pokemanki-trade-arrow {
 	color: var(--text-muted);
 	font-size: 1.5em;
+	animation: pokemanki-swap 2.4s ease-in-out infinite;
+}
+
+@keyframes pokemanki-swap {
+	0%,
+	100% {
+		transform: translateX(-3px);
+	}
+	50% {
+		transform: translateX(3px);
+	}
 }
 
 .pokemanki-trade-controls {
@@ -202,4 +867,33 @@
 .pokemanki-trade-done {
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
+}
+
+/* ----------------------------------------------------------- reduced motion */
+
+/*
+ * Two switches: the plugin's own animation setting, and the system preference.
+ * Transitions are kept only where they carry meaning (progress width), and even
+ * those are shortened.
+ */
+.pokemanki-no-motion *,
+.pokemanki-no-motion *::after {
+	animation: none !important;
+}
+
+.pokemanki-no-motion .pokemanki-card,
+.pokemanki-no-motion .pokemanki-art img {
+	transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pokemanki-view *,
+	.pokemanki-view *::after,
+	.pokemanki-cinematic,
+	.pokemanki-cinematic *,
+	.pokemanki-starter-card img,
+	.pokemanki-trade-arrow {
+		animation: none !important;
+		transition-duration: 1ms !important;
+	}
 }
