@@ -111,10 +111,17 @@ npm install
 npm run build
 ```
 
-Then copy `main.js`, `manifest.json`, `styles.css` and the `assets/` folder into
+Then copy `main.js`, `manifest.json` and `styles.css` into
 `<your-vault>/.obsidian/plugins/obsidian-pokemanki/`, and enable Pokemanki in
-Obsidian's community plugin settings. Sprites are read from `assets/` at
-runtime, so that folder has to come along.
+Obsidian's community plugin settings. That's everything — the sprites are baked
+into `main.js`, so there is no assets folder to carry and nothing to download at
+runtime.
+
+That matters if you sync your vault. Obsidian Sync copies only `main.js`,
+`manifest.json`, `styles.css` and `data.json` out of a plugin folder, so a
+plugin that keeps its art in a subfolder works on the machine you installed it
+on and shows blank squares everywhere else. Baking the art into the bundle means
+wherever `main.js` lands, the Pokémon land with it.
 
 To develop against a vault directly, clone into
 `<your-vault>/.obsidian/plugins/obsidian-pokemanki/` and run `npm run dev` for a
@@ -278,6 +285,7 @@ npm test        # 189 checks over the ported game logic, no Obsidian needed
 npm run build   # typecheck + production bundle
 npm run dev     # watching build
 npm run gen-data
+npm run gen-sprites
 ```
 
 To iterate on styling without launching Obsidian, serve the repo root and open
@@ -289,10 +297,19 @@ the real `styles.css`.
 python3 -m http.server 8917
 ```
 
-`npm run gen-data` regenerates `src/data/evolutions.ts` and
-`src/data/sprites.ts` from `scripts/pokemon_evolutions/*.csv` and
-`assets/pokemon_images/`. It fails if any species in the tables has no sprite,
-which is how the `Tyrantiar` typo surfaced. Don't edit the generated files.
+`npm run gen-data` regenerates `src/data/evolutions.ts` from
+`scripts/pokemon_evolutions/*.csv`. It fails if any species in the tables has no
+sprite, which is how the `Tyrantiar` typo surfaced.
+
+`npm run gen-sprites` regenerates `src/data/spriteData.ts`, converting
+`assets/pokemon_images/*.png` to 160px WebP and embedding each one as a base64
+data URI — 744 sprites, about 5.8 MB, which is most of the built `main.js`. It
+needs `cwebp` (`brew install webp`); the generated file is committed, so a plain
+`npm run build` doesn't. Raise the resolution with
+`SPRITE_WIDTH=240 npm run gen-sprites` if you want sharper cinematics and don't
+mind a bigger bundle.
+
+Don't edit the generated files.
 
 Layout:
 

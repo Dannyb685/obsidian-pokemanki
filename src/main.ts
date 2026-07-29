@@ -55,11 +55,6 @@ export default class PokemankiPlugin extends Plugin {
 	private reducedMotion: MediaQueryList | null = null;
 	private statusBarEl: HTMLElement | null = null;
 
-	/** Folder this plugin was installed into, used to resolve bundled sprites. */
-	get pluginDir(): string {
-		return this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
-	}
-
 	/** The system's reduced-motion preference always wins over the setting. */
 	get animationsEnabled(): boolean {
 		if (this.reducedMotion?.matches) return false;
@@ -81,8 +76,6 @@ export default class PokemankiPlugin extends Plugin {
 			() => this.settings.volume,
 		);
 		this.cinematics = new CinematicPlayer(() => ({
-			app: this.app,
-			pluginDir: this.pluginDir,
 			sounds: this.sounds,
 			animate: this.animationsEnabled && this.settings.showCinematics,
 		}));
@@ -262,7 +255,7 @@ export default class PokemankiPlugin extends Plugin {
 				options.deferStarters
 					? Promise.resolve(null)
 					: chooseStarter(this.app, tag, choices, (species) =>
-							spriteUrl(this.app, this.pluginDir, species),
+							spriteUrl(species),
 						),
 			);
 

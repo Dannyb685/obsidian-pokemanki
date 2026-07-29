@@ -161,7 +161,7 @@ export class PokemankiView extends ItemView {
 	private renderEmptyState(root: HTMLElement): void {
 		const empty = root.createDiv({ cls: "pokemanki-empty pokemanki-empty-hero" });
 		const art = empty.createDiv({ cls: "pokemanki-empty-art" });
-		const url = spriteUrl(this.app, this.plugin.pluginDir, "Egg");
+		const url = spriteUrl("Egg");
 		if (url) art.createEl("img", { attr: { src: url, alt: "A Pokémon egg" } });
 
 		empty.createEl("h3", { text: "No Pokémon yet" });
@@ -223,7 +223,7 @@ export class PokemankiView extends ItemView {
 		if (mon.shiny) card.createDiv({ cls: "pokemanki-shiny-star", text: "✦" });
 
 		const art = card.createDiv({ cls: "pokemanki-art" });
-		const url = spriteUrl(this.app, this.plugin.pluginDir, mon.spriteName);
+		const url = spriteUrl(mon.spriteName);
 		if (url) {
 			art.createEl("img", { attr: { src: url, alt: mon.displaySpecies } });
 		} else {
@@ -307,7 +307,7 @@ export class PokemankiView extends ItemView {
 
 		const holder = parent.createSpan({ cls: "pokemanki-items" });
 		for (const [key, title] of items) {
-			const url = itemIconUrl(this.app, this.plugin.pluginDir, key);
+			const url = itemIconUrl(key);
 			if (url) {
 				holder.createEl("img", { attr: { src: url, alt: title, title } });
 			} else {

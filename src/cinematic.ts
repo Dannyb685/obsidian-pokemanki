@@ -6,14 +6,11 @@
  * Sequences are queued and played one at a time, and any of them can be skipped
  * with a click or Escape.
  */
-import { App } from "obsidian";
 import type { SoundBoard } from "./audio";
 import { spriteUrl } from "./sprites";
 import type { PokemonEvent } from "./types";
 
 export interface CinematicDeps {
-	app: App;
-	pluginDir: string;
 	sounds: SoundBoard;
 	/** When false, sequences resolve instantly and only the sound plays. */
 	animate: boolean;
@@ -188,7 +185,6 @@ export class CinematicPlayer {
 
 	private buildOverlay(event: PokemonEvent): Stage {
 		this.teardown();
-		const deps = this.deps();
 
 		const overlay = document.body.createDiv({ cls: "pokemanki-cinematic" });
 		this.overlay = overlay;
@@ -196,8 +192,8 @@ export class CinematicPlayer {
 		const stageEl = overlay.createDiv({ cls: "pokemanki-cinematic-stage" });
 		const sprites = stageEl.createDiv({ cls: "pokemanki-cinematic-sprites" });
 
-		const fromUrl = spriteUrl(deps.app, deps.pluginDir, event.fromSprite);
-		const toUrl = spriteUrl(deps.app, deps.pluginDir, event.toSprite);
+		const fromUrl = spriteUrl(event.fromSprite);
+		const toUrl = spriteUrl(event.toSprite);
 		const from = sprites.createEl("img", {
 			cls: "pokemanki-cinematic-sprite",
 			attr: { src: fromUrl ?? "", alt: event.fromName },

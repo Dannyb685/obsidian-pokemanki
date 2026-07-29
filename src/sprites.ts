@@ -1,8 +1,5 @@
-import { App, normalizePath } from "obsidian";
-import { SPRITE_FILES } from "./data/sprites";
+import { SPRITE_DATA } from "./data/spriteData";
 import type { MonState, PokemankiSettings } from "./types";
-
-const SPRITE_DIR = "assets/pokemon_images";
 
 /** Stable small hash, so a Pokémon keeps the same random variant between renders. */
 function hash(text: string): number {
@@ -12,7 +9,7 @@ function hash(text: string): number {
 }
 
 export function spriteExists(base: string): boolean {
-	return base in SPRITE_FILES;
+	return base in SPRITE_DATA;
 }
 
 /**
@@ -63,19 +60,31 @@ export function specialSuffix(
 	return "";
 }
 
-/** Vault resource URL for a sprite, or null when the asset is missing. */
-export function spriteUrl(app: App, pluginDir: string, base: string): string | null {
+/** Built data URIs, so re-rendering a grid doesn't rebuild megabytes of string. */
+const urlCache = new Map<string, string>();
+
+/**
+ * Displayable URL for a sprite, or null when there is no such sprite.
+ *
+ * The art is baked into the bundle rather than read from the plugin folder:
+ * Obsidian Sync carries only main.js, manifest.json, styles.css and data.json
+ * between devices, so an on-disk assets folder arrives on exactly one machine
+ * and every Pokémon is blank on the rest.
+ */
+export function spriteUrl(base: string): string | null {
 	const resolved = resolveSpriteBase(base);
 	if (!resolved) return null;
-	const file = SPRITE_FILES[resolved];
-	const path = normalizePath(`${pluginDir}/${SPRITE_DIR}/${file}`);
-	return app.vault.adapter.getResourcePath(path);
+
+	const cached = urlCache.get(resolved);
+	if (cached) return cached;
+
+	const url = `data:image/webp;base64,${SPRITE_DATA[resolved]}`;
+	urlCache.set(resolved, url);
+	return url;
 }
 
 export function itemIconUrl(
-	app: App,
-	pluginDir: string,
 	item: "Everstone" | "Mega_Stone" | "Alolan_Passport",
 ): string | null {
-	return spriteUrl(app, pluginDir, `item_${item}`);
+	return spriteUrl(`item_${item}`);
 }

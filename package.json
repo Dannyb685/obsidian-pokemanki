@@ -1,11 +1,12 @@
 {
   "name": "obsidian-pokemanki",
   "version": "1.0.0",
-  "description": "Catch and train Pokémon as you review your Obsidian spaced-repetition flashcards.",
+  "description": "Catch and train Pok\u00e9mon as you review your Obsidian spaced-repetition flashcards.",
   "main": "main.js",
   "private": true,
   "scripts": {
     "gen-data": "node scripts/gen-data.mjs",
+    "gen-sprites": "node scripts/gen-sprites.mjs",
     "dev": "node esbuild.config.mjs",
     "build": "tsc --noEmit --skipLibCheck && node esbuild.config.mjs production",
     "typecheck": "tsc --noEmit --skipLibCheck",

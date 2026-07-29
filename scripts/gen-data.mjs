@@ -164,13 +164,9 @@ export const GENERATIONS: Record<GenerationKey, SpeciesRow[]> = ${JSON.stringify
 `,
 );
 
-writeFileSync(
-  join(outDir, "sprites.ts"),
-  `${header}
-/** Sprite base name -> file name inside assets/pokemon_images/. */
-export const SPRITE_FILES: Record<string, string> = ${JSON.stringify(spriteMap, null, 2)};
-`,
-);
+// The sprites themselves are emitted by scripts/gen-sprites.mjs, which bakes
+// them into the bundle as data URIs. This script only checks that every species
+// the CSVs name actually has art to draw.
 
 console.log(`generations : ${Object.keys(generations).length} files`);
 console.log(

@@ -5,13 +5,10 @@
  * It is deliberately non-interactive apart from the sprite, so it can never
  * swallow a click meant for the review buttons.
  */
-import { App } from "obsidian";
 import { spriteUrl } from "./sprites";
 import type { DisplayMon, HudPosition, ReviewGrade } from "./types";
 
 export interface HudDeps {
-	app: App;
-	pluginDir: string;
 	position: HudPosition;
 	animate: boolean;
 	onPoke: (mon: DisplayMon) => void;
@@ -101,7 +98,7 @@ export class ReviewHud {
 		this.mon = mon;
 
 		const deps = this.deps();
-		const url = spriteUrl(deps.app, deps.pluginDir, mon.spriteName);
+		const url = spriteUrl(mon.spriteName);
 		if (url && this.spriteEl.getAttribute("src") !== url) {
 			if (changed && deps.animate) {
 				this.spriteEl.addClass("is-swapping");

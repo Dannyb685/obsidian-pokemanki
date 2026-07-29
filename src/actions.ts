@@ -302,7 +302,7 @@ class TradeModal extends Modal {
 
 	private renderSide(parent: HTMLElement, species: string, caption: string): void {
 		const side = parent.createDiv({ cls: "pokemanki-trade-side" });
-		const url = spriteUrl(this.app, this.plugin.pluginDir, species);
+		const url = spriteUrl(species);
 		if (url) side.createEl("img", { attr: { src: url, alt: species } });
 		side.createDiv({ cls: "pokemanki-trade-name", text: species });
 		side.createDiv({ cls: "pokemanki-trade-caption", text: caption });

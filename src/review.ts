@@ -59,8 +59,6 @@ export class ReviewSession {
 
 	constructor(private plugin: PokemankiPlugin) {
 		this.hud = new ReviewHud(() => ({
-			app: this.plugin.app,
-			pluginDir: this.plugin.pluginDir,
 			position: this.plugin.settings.hudPosition,
 			animate: this.plugin.animationsEnabled,
 			onPoke: (mon) => this.plugin.sounds.playCry(mon.spriteName),

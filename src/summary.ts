@@ -55,7 +55,7 @@ class SessionSummaryModal extends Modal {
 					const row = list.createDiv({ cls: "pokemanki-summary-row" });
 					row.style.setProperty("--enter-delay", `${index * 70}ms`);
 
-					const url = spriteUrl(this.app, this.plugin.pluginDir, entry.sprite);
+					const url = spriteUrl(entry.sprite);
 					if (url) {
 						row.createEl("img", { attr: { src: url, alt: entry.species } });
 					}
