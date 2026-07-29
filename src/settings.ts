@@ -1,5 +1,5 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
-import { rerollDuplicatesCommand, resetSetting } from "./actions";
+import { rerollMonCommand, resetSetting } from "./actions";
 import { cardValue, curveFor } from "./compute";
 import { confirm } from "./modals";
 import {
@@ -194,13 +194,15 @@ export class PokemankiSettingTab extends PluginSettingTab {
 		}
 
 		new Setting(containerEl)
-			.setName("Reroll duplicates")
+			.setName("Reroll a Pokémon")
 			.setDesc(
-				"Give a fresh species to every Pokémon that shares one with another tag, " +
-					"keeping levels, nicknames, held items and prestige.",
+				"Swap one Pokémon for another of the same rarity, keeping its level, " +
+					"nickname, held items and prestige. The picker marks any species you " +
+					"hold on more than one tag. You can also right-click a Pokémon in the " +
+					"collection to reroll it directly.",
 			)
 			.addButton((btn) =>
-				btn.setButtonText("Reroll").onClick(() => void rerollDuplicatesCommand(this.plugin)),
+				btn.setButtonText("Reroll").onClick(() => void rerollMonCommand(this.plugin)),
 			);
 
 		const tracked = this.plugin.trackedTags;

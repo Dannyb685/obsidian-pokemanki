@@ -1,4 +1,5 @@
-import { ItemView, WorkspaceLeaf, setIcon } from "obsidian";
+import { ItemView, Menu, WorkspaceLeaf, setIcon } from "obsidian";
+import { rerollMonCommand } from "./actions";
 import { eggHatchHint } from "./messages";
 import { itemIconUrl, spriteUrl } from "./sprites";
 import { DisplayMon, PokemonEvent, SORT_LABELS, SortOrder } from "./types";
@@ -264,6 +265,20 @@ export class PokemankiView extends ItemView {
 			void card.offsetWidth;
 			card.addClass("is-poked");
 			window.setTimeout(() => card.removeClass("is-poked"), 600);
+		});
+
+		// Right-click is where a single Pokémon can be swapped out, so a species
+		// you dislike doesn't need a command that touches the whole collection.
+		card.addEventListener("contextmenu", (evt) => {
+			evt.preventDefault();
+			const menu = new Menu();
+			menu.addItem((item) =>
+				item
+					.setTitle("Reroll this Pokémon")
+					.setIcon("dices")
+					.onClick(() => void rerollMonCommand(this.plugin, mon)),
+			);
+			menu.showAtMouseEvent(evt);
 		});
 	}
 

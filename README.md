@@ -140,6 +140,7 @@ Commands, all prefixed **Pokemanki:**
 | Open Pokémon view | Opens the grid |
 | Refresh Pokémon | Rescans the vault now |
 | Nickname a Pokémon | Sets or clears a nickname |
+| Reroll a Pokémon | Swaps one Pokémon for another of the same rarity, keeping its level |
 | Trade Pokémon | Three offers a day, swapping species at the same level |
 | Prestige / Unprestige a Pokémon | At level 60+, drops the displayed level by 50 and lifts the level cap |
 | Give / Take Everstone | Freezes the current form, so it stops evolving |
@@ -148,6 +149,12 @@ Commands, all prefixed **Pokemanki:**
 | Reset Pokémon | Forgets every Pokémon, nickname, item and prestige |
 
 An everstoned Pikachu wears one of Ash's caps, as it did upstream.
+
+Right-click a Pokémon to reroll just that one. Species are only kept distinct
+when they're first handed out, so an older collection can repeat itself; the
+reroll picker marks any species you hold on more than one tag, and rerolls the
+one you choose rather than every repeat at once — a line you split across
+related tags on purpose stays put.
 
 Sort and filter the grid from the header, and click any Pokémon to hear it —
 each species answers with its own two-note chirp, derived from its name.
@@ -207,7 +214,7 @@ the effect is a hue rotation on the normal one.
 - **Tags** — auto-discover every tag under a root tag, or list tags by hand,
   whether notes group by their most specific tag, the minimum cards a tag needs
   to earn a Pokémon, whether the Spaced Repetition plugin's note-review tags
-  count as decks, and a button to reroll duplicate species.
+  count as decks, and a button to reroll a single Pokémon.
 - **While reviewing** — the companion panel and its corner, whether evolutions
   interrupt or wait for the recap, the session recap, and the status bar item.
 - **Cards** — "Match the Spaced Repetition plugin" reads separators, cloze

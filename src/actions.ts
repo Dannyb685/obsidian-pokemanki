@@ -27,6 +27,7 @@ async function pickMon(
 	filter: (mon: DisplayMon) => boolean,
 	placeholder: string,
 	emptyMessage: string,
+	label: (mon: DisplayMon) => string = monLabel,
 ): Promise<DisplayMon | null> {
 	const mons = plugin.lastMons;
 	if (!mons) {
@@ -40,7 +41,7 @@ async function pickMon(
 		new Notice(`Pokemanki: ${emptyMessage}`);
 		return null;
 	}
-	return chooseFrom(plugin.app, candidates, monLabel, placeholder);
+	return chooseFrom(plugin.app, candidates, label, placeholder);
 }
 
 async function updateState(
@@ -152,15 +153,35 @@ export async function unprestigeCommand(plugin: PokemankiPlugin): Promise<void> 
 	new Notice(`${mon.nickname ?? mon.displaySpecies} is no longer prestiged.`);
 }
 
+/** Base species -> the tags holding it, so repeats can be flagged. */
+function speciesOwners(plugin: PokemankiPlugin, mons: DisplayMon[]): Map<string, string[]> {
+	const byBase = new Map<string, string[]>();
+	for (const mon of mons) {
+		const row = rowForSpecies(plugin.pool, mon.species);
+		const base = row?.pokemon ?? mon.species;
+		byBase.set(base, [...(byBase.get(base) ?? []), mon.tag]);
+	}
+	return byBase;
+}
+
 /**
- * Gives a fresh species to every Pokémon that shares one with another tag.
+ * Gives one Pokémon a new species of the same rarity.
  *
  * Duplicate avoidance only applies when a species is first handed out, so a
- * collection built before it existed stays repetitive. This fixes it in place:
- * levels are recomputed from your cards anyway, and nicknames, held items and
- * prestige are kept.
+ * collection built before it existed stays repetitive - but which repeats
+ * bother you is a matter of taste, and a deliberate pair (a whole evolution
+ * line spread across related tags, say) is worth keeping. So this rerolls the
+ * one Pokémon you point at and leaves everything else alone; the picker flags
+ * which species are shared so the repeats are still easy to find.
+ *
+ * The level comes from your cards either way, so it survives, as do the
+ * nickname and prestige. An everstone re-freezes on the new species rather
+ * than being taken away.
  */
-export async function rerollDuplicatesCommand(plugin: PokemankiPlugin): Promise<void> {
+export async function rerollMonCommand(
+	plugin: PokemankiPlugin,
+	target?: DisplayMon,
+): Promise<void> {
 	const mons = plugin.lastMons;
 	if (!mons?.length) {
 		plugin.sounds.play("denied");
@@ -168,77 +189,63 @@ export async function rerollDuplicatesCommand(plugin: PokemankiPlugin): Promise<
 		return;
 	}
 
-	// Group by base species, so an evolved form counts as its own line.
-	const byBase = new Map<string, string[]>();
-	for (const mon of mons) {
+	const owners = speciesOwners(plugin, mons);
+	const sharedCount = (mon: DisplayMon): number => {
 		const row = rowForSpecies(plugin.pool, mon.species);
-		const base = row?.pokemon ?? mon.species;
-		byBase.set(base, [...(byBase.get(base) ?? []), mon.tag]);
-	}
+		return (owners.get(row?.pokemon ?? mon.species) ?? []).length - 1;
+	};
 
-	// The highest-level holder of each species keeps it; the rest get rerolled.
-	const level = new Map(mons.map((mon) => [mon.tag, mon.level]));
-	const keep = new Set<string>();
-	const reroll: string[] = [];
-	for (const tags of byBase.values()) {
-		const sorted = [...tags].sort((a, b) => (level.get(b) ?? 0) - (level.get(a) ?? 0));
-		keep.add(sorted[0]);
-		reroll.push(...sorted.slice(1));
-	}
+	const mon =
+		target ??
+		(await pickMon(
+			plugin,
+			() => true,
+			"Reroll which Pokémon?",
+			"you have no Pokémon yet.",
+			(m) => {
+				const shared = sharedCount(m);
+				if (shared < 1) return monLabel(m);
+				return `${monLabel(m)} — also on ${shared} other tag${shared === 1 ? "" : "s"}`;
+			},
+		));
+	if (!mon) return;
 
-	if (!reroll.length) {
-		new Notice("Pokemanki: every Pokémon is already a different species.");
+	const existing = plugin.settings.pokemon[mon.tag];
+	if (!existing) {
+		plugin.sounds.play("denied");
+		new Notice("Pokemanki: that Pokémon is no longer available.");
 		return;
 	}
 
-	const ok = await confirm(
-		plugin.app,
-		"Reroll duplicate Pokémon?",
-		[
-			`${reroll.length} of your ${mons.length} Pokémon share a species with another tag.`,
-			"Each duplicate gets a new species of the same rarity, preferring one nobody has. " +
-				"The highest-level holder of each species keeps it.",
-			"Levels, nicknames, held items and prestige are all kept.",
-		],
-		"Reroll",
-	);
-	if (!ok) return;
-
-	// Seed the taken set with the keepers, then let compute fill the gaps.
+	// Everything anyone else holds, so the reroll prefers an unclaimed species.
 	const taken = new Set<string>();
-	for (const tag of keep) {
-		const mon = mons.find((m) => m.tag === tag);
-		if (!mon) continue;
-		const row = rowForSpecies(plugin.pool, mon.species);
+	for (const [tag, state] of Object.entries(plugin.settings.pokemon)) {
+		if (tag === mon.tag) continue;
+		const row = rowForSpecies(plugin.pool, state.species);
 		if (row) taken.add(row.pokemon);
 	}
 
-	let rerolled = 0;
-	for (const tag of reroll) {
-		const mon = mons.find((m) => m.tag === tag);
-		const existing = plugin.settings.pokemon[tag];
-		if (!mon || !existing) continue;
-
-		const species = randomSpeciesForTier(plugin.pool, mon.tier, taken);
-		if (!species) continue;
-
-		const row = rowForSpecies(plugin.pool, species);
-		if (row) taken.add(row.pokemon);
-
-		plugin.settings.pokemon[tag] = {
-			...existing,
-			species,
-			// An everstone froze a species that no longer applies.
-			everstoneSpecies: undefined,
-			everstone: undefined,
-		};
-		rerolled++;
+	const species = randomSpeciesForTier(plugin.pool, mon.tier, taken);
+	if (!species) {
+		plugin.sounds.play("denied");
+		new Notice("Pokemanki: no other species available at that rarity.");
+		return;
 	}
+
+	const was = mon.displaySpecies;
+	plugin.settings.pokemon[mon.tag] = {
+		...existing,
+		species,
+		// The everstone froze a species that no longer applies; freeze the new one.
+		everstoneSpecies: existing.everstone ? species : undefined,
+	};
 
 	await plugin.saveSettings();
 	await plugin.refresh({ silent: true, quiet: true, deferStarters: true });
 	plugin.sounds.play("trade");
-	new Notice(`Pokemanki: rerolled ${rerolled} duplicate ${rerolled === 1 ? "Pokémon" : "Pokémon"}.`);
+
+	const now = plugin.lastMons?.find((m) => m.tag === mon.tag)?.displaySpecies ?? species;
+	new Notice(`#${mon.tag}: ${was} → ${now}`);
 }
 
 export async function resetCommand(plugin: PokemankiPlugin): Promise<void> {
